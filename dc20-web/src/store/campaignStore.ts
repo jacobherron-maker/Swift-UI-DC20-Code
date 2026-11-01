@@ -753,6 +753,9 @@ function normalizeCharacter(value: unknown): Character {
     equipment: Array.isArray(item.equipment) ? item.equipment as Character['equipment'] : [],
     inventoryItems: Array.isArray(item.inventoryItems) ? item.inventoryItems as Character['inventoryItems'] : [],
     gold: Math.max(0, Math.trunc(asNumber(item.gold, 0))),
+    bronze: Math.max(0, Math.trunc(asNumber(item.bronze, 0))),
+    silver: Math.max(0, Math.trunc(asNumber(item.silver, 0))),
+    platinum: Math.max(0, Math.trunc(asNumber(item.platinum, 0))),
     spells: Array.isArray(item.spells) ? item.spells as Character['spells'] : [],
     maneuvers: Array.isArray(item.maneuvers) ? item.maneuvers as Character['maneuvers'] : [],
     vaultEntries: Array.isArray(item.vaultEntries)

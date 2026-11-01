@@ -750,6 +750,12 @@ export interface Character {
   inventoryItems?: CharacterInventoryItem[];
   /** Current spendable gold. Older saved characters default to 0. */
   gold?: number;
+  /** Bronze coins carried (10 bronze = 1 silver). Older saved characters default to 0. */
+  bronze?: number;
+  /** Silver coins carried (10 silver = 1 gold). Older saved characters default to 0. */
+  silver?: number;
+  /** Platinum coins carried (1 platinum = 10 gold). Older saved characters default to 0. */
+  platinum?: number;
   spells: Spell[];
   maneuvers: Maneuver[];
   /** Self-contained snapshots accepted from a campaign's shared GM Vault. */
