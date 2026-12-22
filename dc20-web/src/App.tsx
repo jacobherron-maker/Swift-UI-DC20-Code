@@ -18,7 +18,7 @@ import CombatView from './components/views/CombatView';
 import CampaignView from './components/views/CampaignView';
 import HomebrewView from './components/views/HomebrewView';
 import CharacterOptionsView from './components/views/CharacterOptionsView';
-import RulesVersionComingSoon from './components/views/RulesVersionComingSoon';
+import BetaWorkspace from './beta11/BetaWorkspace';
 import type { ContentFocusRequest, CreateTarget, PrimaryDestination } from './navigation/appNavigation';
 import { activeEncounterSection, activeLibrarySection, ENCOUNTER_SECTIONS, LIBRARY_SECTIONS, primaryDestinationForSection } from './navigation/appNavigation';
 import { HubSectionValues } from './types/models';
@@ -33,12 +33,29 @@ type GlobalOverlay = 'create' | 'search' | 'tools' | null;
 const INTERFACE_SCALE_PIXELS = { Small: 14, Standard: 16, Large: 18, 'Extra Large': 20 } as const;
 
 function App() {
+  const [rulesVersion, setRulesVersion] = useState<RulesVersion>(() => {
+    try {
+      if (!new URL(window.location.href).searchParams.has('partyInvite') &&
+          localStorage.getItem('dc20hub:edition') === RulesVersionValues.BETA_0_11) return RulesVersionValues.BETA_0_11;
+    } catch { /* Storage can be disabled. */ }
+    return DEFAULT_RULES_VERSION;
+  });
+  function switchEdition(version: RulesVersion) {
+    setRulesVersion(version);
+    try { localStorage.setItem('dc20hub:edition', version); } catch { /* In-memory selection still works. */ }
+  }
+  return rulesVersion === RulesVersionValues.BETA_0_11
+    ? <BetaWorkspace onReturn={() => switchEdition(DEFAULT_RULES_VERSION)} />
+    : <LegacyWorkspace onSwitch={switchEdition} />;
+}
+
+function LegacyWorkspace({onSwitch}: {onSwitch: (version: RulesVersion) => void}) {
   const { currentSection, selectedPaletteID, customPalettes, appearanceSettings, campaignData, characters, selectedCharacterId, selectedCampaignId, loadCampaign, saveCampaign, setCurrentSection, selectCharacter, selectMonster, selectEncounter, selectCampaign } = useCampaignStore();
   const characterPanelRef = useRef<HTMLDivElement>(null);
   const [overlay, setOverlay] = useState<GlobalOverlay>(null);
   const [focusRequest, setFocusRequest] = useState<ContentFocusRequest | null>(null);
   const [ruleReturnSection, setRuleReturnSection] = useState<HubSection | null>(null);
-  const [rulesVersion, setRulesVersion] = useState<RulesVersion>(DEFAULT_RULES_VERSION);
+
   const [systemDark, setSystemDark] = useState(() => typeof window === 'undefined' || window.matchMedia('(prefers-color-scheme: dark)').matches);
   const focusKey = useRef(0);
   const currentDestination = primaryDestinationForSection(currentSection);
@@ -152,11 +169,10 @@ function App() {
           onOpenCreate={() => setOverlay('create')}
           onOpenSearch={() => setOverlay('search')}
           onOpenTools={() => setOverlay('tools')}
-          rulesVersion={rulesVersion}
-          onRulesVersionChange={(version) => { setRulesVersion(version); setOverlay(null); }}
+          rulesVersion={DEFAULT_RULES_VERSION}
+          onRulesVersionChange={onSwitch}
         />
         <main className="app-main min-h-0 flex-1 overflow-hidden">
-          {rulesVersion === RulesVersionValues.BETA_0_11 ? <RulesVersionComingSoon onReturnToCurrent={() => setRulesVersion(DEFAULT_RULES_VERSION)} /> : <>
           <div className={destinationClass('Dashboard')}><DashboardView onOpenCreate={() => setOverlay('create')} onOpenSearch={() => setOverlay('search')} onOpenTools={() => setOverlay('tools')} /></div>
           <div ref={characterPanelRef} className={destinationClass('Characters')}><CharactersView focusRequest={focusRequest?.kind === 'character' ? focusRequest : null} onFocusHandled={clearFocus} onNavigate={() => characterPanelRef.current?.scrollTo({ top: 0 })} /></div>
           <div className={destinationClass('Encounters', 'flex flex-col overflow-hidden')}>
@@ -178,7 +194,6 @@ function App() {
             </div>
           </div>
           <div className={destinationClass('Campaigns', 'overflow-y-auto overscroll-contain lg:overflow-hidden')}><CampaignView focusRequest={focusRequest && (focusRequest.kind === 'campaign' || focusRequest.kind === 'npc') ? focusRequest : null} onFocusHandled={clearFocus} /></div>
-          </>}
         </main>
       </div>
       {overlay === 'create' && <GlobalCreateDialog onChoose={create} onClose={() => setOverlay(null)} />}

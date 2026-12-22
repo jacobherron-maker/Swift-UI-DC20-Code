@@ -18,6 +18,13 @@ service cloud.firestore {
       allow create, update: if isOwner() && hasValidHubState();
     }
 
+    match /hub_state/{userId}/editions/{edition} {
+      allow read: if edition == '0.11' && request.auth != null && request.auth.uid == userId;
+      allow create, update: if edition == '0.11' && request.auth != null && request.auth.uid == userId
+        && request.resource.data.keys().hasOnly(['json'])
+        && request.resource.data.json is string;
+    }
+
     function signedIn() {
       return request.auth != null;
     }

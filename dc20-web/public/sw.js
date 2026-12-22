@@ -1,8 +1,9 @@
-const CACHE_NAME = 'dc20-hub-v9';
+const CACHE_NAME = 'dc20-hub-v10';
 const PRECACHE = [
   '/',
   '/manifest.webmanifest',
   '/favicon.png',
+  '/data/0.11/Core.json',
   '/data/BetaSpells.json',
   '/data/BetaManeuvers.json',
   '/data/CharacterReference.json',

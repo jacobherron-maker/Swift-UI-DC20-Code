@@ -832,6 +832,7 @@ export function migratePersistedState(value: unknown): PersistedCampaignState {
 
 export function parseCampaignBackup(value: unknown): PersistedCampaignState {
   const document = value && typeof value === 'object' ? value as Record<string, unknown> : {};
+  if (document.format === 'dc20hub-0.11') throw new Error('Open 0.11 to restore this backup.');
   const state = document.format === 'dc20hub-web-backup' && document.state && typeof document.state === 'object'
     ? document.state
     : value;

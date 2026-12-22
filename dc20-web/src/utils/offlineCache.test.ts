@@ -11,6 +11,7 @@ describe('offline precache', () => {
     const missing = entries.filter((path) => !existsSync(join(publicDirectory, path)));
     expect(missing).toEqual([]);
     expect(entries).toContain('favicon.png');
-    expect(worker).toContain("const CACHE_NAME = 'dc20-hub-v9';");
+    expect(entries).toContain('data/0.11/Core.json');
+    expect(worker).toContain("const CACHE_NAME = 'dc20-hub-v10';");
   });
 });
