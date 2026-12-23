@@ -1,3 +1,4 @@
+import { useBeta } from '../../beta11/context';
 import React from 'react';
 import { useAuth } from '../../auth/AuthContext';
 import { useCloudSync } from '../../cloud/CloudSyncContext';
@@ -18,7 +19,8 @@ const Header: React.FC<HeaderProps> = ({ onOpenCreate, onOpenSearch, onOpenTools
   const { campaignData, currentSection } = useCampaignStore();
   const { isConfigured, user, signOut } = useAuth();
   const { status, error, lastSyncedAt, syncNow } = useCloudSync();
-  const syncLabel = status === 'saving' ? 'Saving…'
+  const beta=useBeta();
+  const syncLabel = beta ? beta.status : status === 'saving' ? 'Saving…'
     : status === 'synced' ? 'Cloud saved'
       : status === 'error' ? 'Sync issue'
         : 'Local only';
@@ -50,8 +52,9 @@ const Header: React.FC<HeaderProps> = ({ onOpenCreate, onOpenSearch, onOpenTools
         </label>
         <div className="hidden text-right lg:block">
           <div className="text-xs font-bold text-slate-300">{user?.email ?? (isConfigured ? 'Account unavailable' : 'Cloud setup needed')}</div>
-          <div title={error || (lastSyncedAt ? `Last synced ${new Date(lastSyncedAt).toLocaleString()}` : '')} className={`text-[10px] font-black uppercase tracking-wider ${status === 'error' ? 'text-red-300' : status === 'synced' ? 'text-emerald-300' : 'text-slate-500'}`}>{syncLabel}</div>
+          <div title={beta?.status || error || (lastSyncedAt ? `Last synced ${new Date(lastSyncedAt).toLocaleString()}` : '')} className={`text-[10px] font-black uppercase tracking-wider ${beta ? (beta.status==='Cloud saved'?'text-emerald-300':'text-slate-400') : status === 'error' ? 'text-red-300' : status === 'synced' ? 'text-emerald-300' : 'text-slate-500'}`}>{syncLabel}</div>
         </div>
+        {beta && /unavailable|failed/i.test(beta.status) && <button className="text-xs text-amber-300" onClick={beta.retry}>Retry</button>}
         <button type="button" onClick={onOpenSearch} className="min-h-11 min-w-11 rounded-lg border border-white/10 bg-white/5 px-3 py-2 text-sm font-bold text-slate-200 hover:bg-white/10" aria-label="Open global search" title="Search (Command or Control K)">⌕ <span className="hidden xl:inline">Search</span></button>
         <button type="button" onClick={onOpenCreate} className="btn-primary min-h-11 min-w-11 font-black" aria-label="Create something"><span aria-hidden="true">＋</span> <span className="hidden md:inline">Create</span></button>
         <button type="button" onClick={onOpenTools} className="min-h-11 min-w-11 rounded-lg border border-white/10 bg-slate-900 px-3 py-2 text-sm font-bold text-slate-200 hover:bg-slate-800" aria-label="Open GM Tools" title="GM Tools">⚙ <span className="hidden xl:inline">Tools</span></button>

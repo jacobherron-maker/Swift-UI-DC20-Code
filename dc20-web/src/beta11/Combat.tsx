@@ -1,3 +1,4 @@
+import type { SavedCombat } from '../types/models';
 import { useState } from 'react';
 import { damage, hitBonus, stats, type Book, type Hero } from './rules';
 import type { Save } from './storage';
@@ -32,8 +33,8 @@ function DamageTool() {
         Critical hit
       </label>
       <p className="roll">
-        {margin >= 10 ? 'Brutal' : margin >= 5 ? 'Heavy' : 'Hit'} · {base} + {bonus} → {damage(base + bonus, mode)}{' '}
-        damage
+        {margin >= 10 ? 'Brutal' : margin >= 5 ? 'Heavy' : 'Hit'} · {base} + {bonus} →{' '}
+        {damage(base + bonus, mode)} damage
       </p>
     </section>
   );
@@ -42,7 +43,9 @@ export default function Combat({
   save,
   b,
   update,
+  roster: saved,
 }: {
+  roster?: SavedCombat;
   save: Save;
   b: Book;
   update: (patch: Partial<Save>) => void;
@@ -108,9 +111,32 @@ export default function Combat({
           {!e ? (
             <>
               <h2>Party order</h2>
+              {saved && (
+                <button
+                  onClick={() => {
+                    pick(
+                      heroes
+                        .filter((h) => saved.combatants.some((c) => c.sourceCharacterID === h.id))
+                        .map((h) => h.id),
+                    );
+                    edit(
+                      saved.combatants
+                        .filter((c) => c.team === 'Enemies')
+                        .map((c) => ({ name: c.name, hp: c.hp })),
+                    );
+                    assign({});
+                  }}
+                >
+                  Copy local heroes & enemies from {saved.name}
+                </button>
+              )}
               <p>
-                Select heroes in turn order. Mark surprise on each sheet. Enemies go first if half or more of the
-                party is surprised.
+                Shared turns use a separate encounter. Hero resources update your sheets. Enemy HP stays in this
+                tracker.
+              </p>
+              <p>
+                Select heroes in turn order. Mark surprise on each sheet. Enemies go first if half or more of
+                the party is surprised.
               </p>
               {!heroes.length && <p>Create a character to join combat.</p>}
               {heroes.map((h) => (

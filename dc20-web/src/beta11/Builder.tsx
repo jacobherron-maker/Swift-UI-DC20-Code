@@ -1,3 +1,4 @@
+import { CharacterAvatarEditor } from '../components/character/CharacterAvatar';
 import { useState } from 'react';
 import { attributes, availableTraits, languages, ranks, stats, sum, type Hero, type Book } from './rules';
 import { Article } from './Library';
@@ -95,7 +96,8 @@ export function Builder({
     if (h.gear.includes(name)) return update({ gear: h.gear.filter((x) => x !== name) });
     const kind = anyGear(b.gear.find((x) => x.name === name)!.kind);
     const keep = h.gear.filter(
-      (x) => !['armor', 'Shield'].includes(kind) || !b.gear.some((g) => g.name === x && anyGear(g.kind) === kind),
+      (x) =>
+        !['armor', 'Shield'].includes(kind) || !b.gear.some((g) => g.name === x && anyGear(g.kind) === kind),
     );
     update({ gear: [...keep, name] });
   }
@@ -107,7 +109,11 @@ export function Builder({
         <div key={key + i}>
           <Choice
             label={
-              key === 'paths' ? 'Path ' + (i + 1) : key === 'boons' ? 'Epic Boon ' + (i + 1) : 'Talent ' + (i + 1)
+              key === 'paths'
+                ? 'Path ' + (i + 1)
+                : key === 'boons'
+                  ? 'Epic Boon ' + (i + 1)
+                  : 'Talent ' + (i + 1)
             }
             options={choices}
             value={value}
@@ -167,6 +173,12 @@ export function Builder({
           <h2>{section}</h2>
           {section === 'Identity' && (
             <>
+              <CharacterAvatarEditor
+                name={h.name}
+                image={h.avatarDataURL}
+                onChange={(avatarDataURL) => update({ avatarDataURL })}
+                className="w-32"
+              />
               <div className="gridfields">
                 <label>
                   Name
@@ -326,8 +338,8 @@ export function Builder({
           {section === 'Training' && (
             <>
               <p>
-                Exceed your normal mastery limit ({ranks[s.stage]}) by one rank for one extra point. If a feature
-                grants the higher limit, refund the extra point under Adjustments.
+                Exceed your normal mastery limit ({ranks[s.stage]}) by one rank for one extra point. If a
+                feature grants the higher limit, refund the extra point under Adjustments.
               </p>
               <div className="gridfields">
                 <Numeric
@@ -488,14 +500,19 @@ export function Builder({
           </small>
           <h2>{h.name || h.profession || 'New character'}</h2>
           <div className="metrics">
-            {Object.entries({ HP: s.max.HP, SP: s.max.SP, MP: s.max.MP, PD: s.pd, AD: s.ad, Speed: s.speed }).map(
-              ([key, v]) => (
-                <div key={key}>
-                  <small>{key}</small>
-                  <b>{v}</b>
-                </div>
-              ),
-            )}
+            {Object.entries({
+              HP: s.max.HP,
+              SP: s.max.SP,
+              MP: s.max.MP,
+              PD: s.pd,
+              AD: s.ad,
+              Speed: s.speed,
+            }).map(([key, v]) => (
+              <div key={key}>
+                <small>{key}</small>
+                <b>{v}</b>
+              </div>
+            ))}
           </div>
           <p>
             Spells {h.spells.length} / {s.spellLimit} · Maneuvers {h.maneuvers.length} / {s.maneuverLimit}

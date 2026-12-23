@@ -1,4 +1,4 @@
-const CACHE_NAME = 'dc20-hub-v10';
+const CACHE_NAME = 'dc20-hub-v11';
 const PRECACHE = [
   '/',
   '/manifest.webmanifest',

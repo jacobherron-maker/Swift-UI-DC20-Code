@@ -1,3 +1,4 @@
+import { useBeta } from '../../beta11/context';
 import { useEffect, useMemo, useState } from 'react';
 import { useCharacterReference } from '../../hooks/useCharacterReference';
 import { useEquipmentCatalog } from '../../hooks/useEquipmentCatalog';
@@ -373,6 +374,7 @@ function CustomMonsterEditor({ monster, onChange, onDelete, onDuplicate }: {
   const vaultEntries = useCampaignStore((state) => state.campaignData.vaultEntries);
   const { reference, isLoading: referenceLoading, error: referenceError } = useCharacterReference();
   const { equipment, isLoading: equipmentLoading, error: equipmentError } = useEquipmentCatalog();
+  const edition=useBeta()?'0.11':'0.10.5';
   const { spells, maneuvers, isLoading: powersLoading, error: powersError } = usePowerCatalog();
   const recommendation = getMonsterRecommendation(monster.level, monster.type, monster.role);
   const traitSpent = monsterTraitValueSpent(monster);
@@ -413,7 +415,7 @@ function CustomMonsterEditor({ monster, onChange, onDelete, onDuplicate }: {
         name: spell.name,
         cost: spell.cost,
         details: formatSpellAbility(snapshot),
-        sourcePower: { kind: 'Spell', id: snapshot.id, source: `DC20 Beta 0.10.5 • ${spell.source}`, custom: false },
+        sourcePower: { kind: 'Spell', id: snapshot.id, source: `DC20 Beta ${edition} • ${spell.source}`, custom: false },
       };
     });
     const publishedManeuvers: MonsterPowerOption[] = maneuvers.map((maneuver) => {
@@ -424,7 +426,7 @@ function CustomMonsterEditor({ monster, onChange, onDelete, onDuplicate }: {
         name: maneuver.name,
         cost: maneuver.cost,
         details: formatManeuverAbility(snapshot),
-        sourcePower: { kind: 'Maneuver', id: snapshot.id, source: 'DC20 Beta 0.10.5', custom: false },
+        sourcePower: { kind: 'Maneuver', id: snapshot.id, source: 'DC20 Beta '+edition, custom: false },
       };
     });
     const customSpells: MonsterPowerOption[] = vaultEntries.flatMap((entry) => entry.spell ? [{
@@ -444,7 +446,7 @@ function CustomMonsterEditor({ monster, onChange, onDelete, onDuplicate }: {
       sourcePower: { kind: 'Maneuver' as const, id: entry.maneuver.id, source: 'GM Vault', custom: true },
     }] : []);
     return [...customSpells, ...publishedSpells, ...customManeuvers, ...publishedManeuvers];
-  }, [maneuvers, spells, vaultEntries]);
+  }, [edition, maneuvers, spells, vaultEntries]);
   const update = <K extends keyof Monster>(key: K, value: Monster[K]) => onChange({ ...monster, [key]: value });
   const updateAbility = (changed: MonsterAbility) => update('abilities', monster.abilities.map((ability) => ability.id === changed.id ? changed : ability));
   const addAbility = (kind: MonsterAbilityKind) => update('abilities', [...monster.abilities, {
@@ -793,6 +795,7 @@ export default function MonstersView({ focusRequest, onFocusHandled }: { focusRe
     removeCustomMonster,
     updateMonsterLibrary,
   } = useCampaignStore();
+  const betaMode=Boolean(useBeta());
   const { monsters: sourceMonsters, isLoading, error } = useSourceMonsters();
   const [search, setSearch] = useState('');
   const [customMonstersExpanded, setCustomMonstersExpanded] = useState(true);
@@ -812,7 +815,7 @@ export default function MonstersView({ focusRequest, onFocusHandled }: { focusRe
   const allMonsters = [...sourceMonsters, ...customMonsters];
   const selected = sourceMonsters.find(({ id }) => id === selectedMonsterId)
     ?? customMonsters.find(({ id }) => id === selectedMonsterId)
-    ?? null;
+    ?? (betaMode ? sourceMonsters[0] : null);
   const isCustom = selected ? customMonsters.some(({ id }) => id === selected.id) : false;
   const folderOptions = Array.from(new Set(Object.values(library.folderByMonsterID).filter(Boolean))).sort();
   const levelOptions = Array.from(new Set(allMonsters.map(({ level }) => level))).sort((left, right) => left - right);
@@ -826,8 +829,9 @@ export default function MonstersView({ focusRequest, onFocusHandled }: { focusRe
     : [...library.favoriteIDs, id] });
 
   useEffect(() => {
-    if (!selectedMonsterId && sourceMonsters[0]) selectMonster(sourceMonsters[0].id);
-  }, [selectMonster, selectedMonsterId, sourceMonsters]);
+    // The first 0.11 render must not create a local revision before cloud hydration.
+    if (!betaMode && !selectedMonsterId && sourceMonsters[0]) selectMonster(sourceMonsters[0].id);
+  }, [betaMode, selectMonster, selectedMonsterId, sourceMonsters]);
 
   const filterMonster = (monster: Monster) => {
     const query = search.trim().toLowerCase();

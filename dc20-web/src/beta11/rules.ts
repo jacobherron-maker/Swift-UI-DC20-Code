@@ -42,7 +42,11 @@ type Progress = {
   stamina?: number;
   maneuvers?: number;
 };
-type Power = Named & { previousName: string | null; header: Record<string, string | null>; paragraphs: string[] };
+type Power = Named & {
+  previousName: string | null;
+  header: Record<string, string | null>;
+  paragraphs: string[];
+};
 export interface Book {
   edition: string;
   rules: { title: string; chapter: string; group?: string; page: number; paragraphs: string[] }[];
@@ -76,6 +80,14 @@ export function readBook(book: Book) {
 type Scores = Record<DC20Attribute, number>;
 type Numbers = Record<string, number>;
 export interface Hero {
+  avatarDataURL?: string;
+  inventory?: Character['inventoryItems'];
+  vault?: Character['vaultEntries'];
+  coins?: Pick<Character, 'gold' | 'silver' | 'bronze' | 'platinum'>;
+  effects?: import('../types/models').CharacterTrackedEffect[];
+  featureStates?: Record<string, boolean>;
+  companions?: import('../types/models').CharacterCompanion[];
+
   id: string;
   name: string;
   level: number;
@@ -266,7 +278,8 @@ export function stats(h: Hero, b: Book) {
     checks.push('Review your ancestry traits.');
   if (selected.reduce((a, t) => a + Math.min(0, t?.points ?? 0), 0) < -2)
     checks.push('Negative traits can grant at most 2 points.');
-  const trainingSpent = (values: Numbers) => sum(values) + Object.values(values).filter((n) => n > stage).length;
+  const trainingSpent = (values: Numbers) =>
+    sum(values) + Object.values(values).filter((n) => n > stage).length;
   if ([...Object.values(h.skills), ...Object.values(h.trades)].some((n) => n > stage + 1))
     checks.push('Lower any mastery more than one rank above your tier.');
   if (
@@ -275,7 +288,8 @@ export function stats(h: Hero, b: Book) {
     sum(h.tongues) > 2 + h.tradeExchange * 2
   )
     checks.push('Reduce background point spending.');
-  if (h.spells.length > spellLimit || h.maneuvers.length > maneuverLimit) checks.push('Review your known powers.');
+  if (h.spells.length > spellLimit || h.maneuvers.length > maneuverLimit)
+    checks.push('Review your known powers.');
   if (
     paths.filter(Boolean).length !== pathSlots ||
     talents.filter(Boolean).length !== talentSlots ||
@@ -349,6 +363,9 @@ export function convert(old: Character, b: Book): Hero {
   const review: string[] = [];
   h.origin = { id: old.id, name: old.name, review };
   h.name = old.name;
+  h.avatarDataURL = old.avatarDataURL;
+  h.coins = { gold: old.gold, silver: old.silver, bronze: old.bronze, platinum: old.platinum };
+  h.inventory = [];
   h.level = old.level;
   h.background = [...new Set([old.background, build?.backgroundName, build?.backgroundStory])]
     .filter(Boolean)
@@ -440,6 +457,14 @@ export function convert(old: Character, b: Book): Hero {
     const name = i.itemSnapshot?.name ?? i.equipmentID.split('|').pop()!;
     const target = name === 'Medicine Kit' ? 'Survival Kit' : name.replaceAll(' / ', ', ');
     const match = !i.itemSnapshot && b.gear.find((g) => g.name.toLowerCase() === target.toLowerCase());
+    if (match)
+      h.inventory!.push({
+        id: generateUUID(),
+        equipmentID: 'b11|' + match.name,
+        quantity: i.quantity,
+        isEquipped: false,
+        source: 'added',
+      });
     if (match && i.isEquipped && !h.gear.includes(match.name)) {
       const kind = (s: string) => (s.includes('armor') ? 'armor' : s);
       if (

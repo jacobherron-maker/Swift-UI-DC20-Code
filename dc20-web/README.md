@@ -2,24 +2,26 @@
 
 DC20 Hub is a cross-platform React and TypeScript companion for building characters, preparing encounters, running combat, and organizing DC20 campaigns. It is the browser-based counterpart to the native macOS SwiftUI app and is configured for Netlify.
 
-## Beta 0.11 preview
+## Beta 0.11 workspace
 
-Choose **0.11 Beta** in the rules version menu. A new browser starts with 0.10.5. The edition preference persists on this device, and party invitation links open 0.10.5.
+Choose **0.11 Beta** in the rules version menu. A new browser starts with 0.10.5. The edition preference persists on this device, and invitations open the edition that created the party. New 0.11 party and invite IDs start with `b11-`. Unprefixed invitations continue to open 0.10.5.
 
-- **Characters** supports levels 1–20 with the 13 core classes, 15 ancestries, four attribute saves, skill and trade budgets, paths, talents, boons, gear, checks, conditions and resources. The builder allows unfinished characters. Use Notes and Adjustments for feature choices and bonuses that require manual resolution.
+- **Dashboard** uses the shared sidebar, mobile drawer, search, creation shortcuts, dice, GM Tools and appearance controls. The first 0.11 workspace inherits the device’s theme settings. Later changes belong to that edition.
+- **Characters** supports levels 1–20 with the 13 core classes, 15 ancestries, four attribute saves, skill and trade budgets, paths, talents, boons, gear, checks, conditions and resources. Characters have portraits, inventory, currency, equipment, powers, features, companion sheets and notes. The builder allows unfinished characters. Use Notes and Adjustments for feature choices and bonuses that require manual resolution.
 - **Library** searches the core chapters, progression tables, spells, maneuvers, equipment and changelog by name, text or page. Check the cited pages for table formatting or ambiguous text.
-- **Combat** tracks one encounter, shared PC turns, enemy groups, surprise, round changes and end-of-turn stamina. Set turn assignments before starting. Resolve timing, targeting and effects manually unless explicitly tracked.
-- **Backups** saves this edition's characters, session notes and encounter together. Each edition rejects the other edition's backup format.
+- **Campaigns** includes solo campaigns, NPCs, notes, connected parties, invitation links, published character sheets and shared inventory. Use **Library → GM Vault** for custom content. The bestiary and supplemental items retain their original sourcebooks. Check older mechanics and apply untracked custom bonuses in Adjustments.
+- **Encounters** includes the encounter builder, bestiary, custom monsters and saved combat tracker. The tracker supports initiative, conditions, damage, history, undo and player view. Include hit bonuses when entering damage. **Shared turns & damage** retains the original 0.11 grouped initiative tracker and session notes. It can copy local heroes and enemies from a saved combat. Its enemy HP and turns remain separate. Resolve timing, targeting and effects manually unless explicitly tracked.
+- **Backups** saves this edition's private workspace, campaign links and session notes together. Shared party data remains online. Earlier 0.11 saves are supported. Each edition rejects the other edition's backup format.
 
 ### Converting a 0.10.5 character
 
 Open **0.11 Beta → Characters → Review conversion** on the desired character. Choose a replacement for any unsupported class or ancestry, then select **Save copy**. Check off review items as you go. **Edit character** reopens the checklist after saving. Cancel discards the draft. Every conversion uses a new ID and starts rested.
 
-Matching powers, equipment, languages and training transfer where possible. The converter records coins and a snapshot of inventory in Notes. Rebuild talents, ancestry traits and class choices, then allocate Save Points. Original characters, campaigns, party links, homebrew, companions and supplemental catalogs remain in 0.10.5.
+Matching powers, equipment, languages and training transfer where possible. The converter copies portraits, coins and matched inventory quantities, and records a snapshot in Notes. Rebuild talents, ancestry traits and class choices, then allocate Save Points. Original characters, campaigns, party links, homebrew, companions and supplemental class builds remain in 0.10.5.
 
 ### Development and release checks
 
-The isolated workspace lives in `src/beta11`. Its per-user browser key is `dc20hub:0.11:<uid>` with a separate local fallback. Signed-in sync uses `hub_state/{uid}/editions/0.11`. Deploy the updated `firebase/firestore.rules` separately and verify owner access, cross-user denial and conflicting writes from two devices before enabling cloud use. Local exports remain available when sync fails.
+The 0.11 catalog and save adapters live in `src/beta11`. The shared views run inside a dedicated Zustand store with no legacy persistence middleware. The hero records supply sheet and combat statistics. Common workspace data is saved in the optional `hub` field. Its per-user browser key is `dc20hub:0.11:<uid>` with a separate local fallback. Signed-in sync uses `hub_state/{uid}/editions/0.11`. Deploy the updated `firebase/firestore.rules` separately and verify owner access, cross-user denial and conflicting writes from two devices before enabling cloud use. Local exports remain available when sync fails.
 
 The checked-in catalog requires no PDF at runtime. To rebuild it, use Python with PyMuPDF 1.26.6 and run the following from `dc20-web`. The importer verifies the supplied edition by SHA-256 and uses the 0.10.5 catalogs to identify renamed powers and classes. Keep the source PDF outside the repository.
 

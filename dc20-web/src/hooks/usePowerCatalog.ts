@@ -1,3 +1,4 @@
+import { useBeta } from '../beta11/context';
 import { useEffect, useState } from 'react';
 import type { PowerResolution } from '../utils/powerRules';
 import { sortByName } from '../utils/gameUtils';
@@ -57,12 +58,15 @@ function loadPowers(): Promise<[SpellReference[], ManeuverReference[]]> {
 }
 
 export function usePowerCatalog() {
+  const beta = useBeta();
+  const scoped = Boolean(beta);
   const [spells, setSpells] = useState<SpellReference[]>(spellCache ?? []);
   const [maneuvers, setManeuvers] = useState<ManeuverReference[]>(maneuverCache ?? []);
   const [isLoading, setIsLoading] = useState(!spellCache || !maneuverCache);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
+    if (scoped) return;
     let cancelled = false;
     loadPowers().then(([loadedSpells, loadedManeuvers]) => {
       if (!cancelled) {
@@ -75,7 +79,8 @@ export function usePowerCatalog() {
       if (!cancelled) setIsLoading(false);
     });
     return () => { cancelled = true; };
-  }, []);
+  }, [scoped]);
 
+  if (beta) return { spells: beta.spells, maneuvers: beta.maneuvers, isLoading:false, error:null };
   return { spells, maneuvers, isLoading, error };
 }

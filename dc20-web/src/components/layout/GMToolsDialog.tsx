@@ -1,3 +1,5 @@
+import BetaCombat from '../../beta11/BetaCombat';
+import { useBeta } from '../../beta11/context';
 import { useMemo, useState } from 'react';
 import { useRulesReference } from '../../hooks/useRulesReference';
 import CombatView from '../views/CombatView';
@@ -26,13 +28,14 @@ function ConditionsTool() {
 }
 
 export default function GMToolsDialog({ onClose, onOpenSearch }: { onClose: () => void; onOpenSearch: () => void }) {
+  const beta=useBeta();
   const [activeTool, setActiveTool] = useState<GMTool | null>(null);
   const title = tools.find(({ id }) => id === activeTool)?.title ?? 'GM Tools';
   return <OverlayShell title={title} eyebrow="Available everywhere" onClose={onClose} size={activeTool === 'initiative' ? 'max-w-[1500px]' : 'max-w-5xl'}>
     {activeTool && <div className="border-b border-white/10 bg-slate-950/70 px-4 py-2"><button type="button" onClick={() => setActiveTool(null)} className="rounded-lg px-3 py-2 text-xs font-black text-violet-200 hover:bg-violet-500/10">← All GM Tools</button></div>}
     {!activeTool && <div className="grid gap-3 p-4 sm:grid-cols-2 sm:p-6">{tools.map((tool) => <button type="button" key={tool.id} onClick={() => { if (tool.id === 'rules') onOpenSearch(); else setActiveTool(tool.id); }} className="rounded-2xl border border-white/10 bg-slate-900/70 p-5 text-left transition hover:-translate-y-0.5 hover:border-violet-400/35 hover:bg-violet-500/10"><span className="text-3xl" aria-hidden="true">{tool.icon}</span><h3 className="mt-4 text-lg font-black text-white">{tool.title}</h3><p className="mt-1 text-sm leading-5 text-slate-400">{tool.description}</p><span className="theme-accent-text mt-4 block text-xs font-black uppercase tracking-wider">Open →</span></button>)}</div>}
     {activeTool === 'dice' && <DiceRollerView />}
-    {activeTool === 'initiative' && <div className="h-[min(72vh,850px)]"><CombatView /></div>}
+    {activeTool === 'initiative' && <div className="h-[min(72vh,850px)]">{beta ? <BetaCombat /> : <CombatView />}</div>}
     {activeTool === 'conditions' && <ConditionsTool />}
   </OverlayShell>;
 }

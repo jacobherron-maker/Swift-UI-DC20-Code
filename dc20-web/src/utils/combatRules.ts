@@ -16,6 +16,7 @@ export interface DamageResolutionInput {
   amount: number;
   damageType: string;
   severity: HitSeverity;
+  beta11?: boolean;
 }
 
 export interface DamageResolutionPreview {
@@ -156,7 +157,7 @@ function tickConditions(combatant: Combatant, timing: CombatConditionEffect['exp
   return { ...combatant, activeConditions, conditions: activeConditions.map(conditionLabel) };
 }
 
-export function advanceCombatTurn(combat: SavedCombat): SavedCombat {
+export function advanceCombatTurn(combat: SavedCombat, beta11 = false): SavedCombat {
   const order = normalizedInitiativeOrder(combat);
   if (order.length === 0) return combat;
   const activeIndex = Math.max(0, order.indexOf(combat.activeCombatantID ?? order[0]));
@@ -164,6 +165,17 @@ export function advanceCombatTurn(combat: SavedCombat): SavedCombat {
   let combatants = combat.combatants.map((entry) => entry.id === activeID
     ? { ...tickConditions(entry, 'End of Turn'), hasActed: true, turnState: entry.turnState === 'Defeated' ? 'Defeated' as const : 'Ready' as const }
     : entry);
+  if (beta11) {
+    combatants = combatants.map(entry=>{
+      if(entry.id!==activeID || !(entry.sourceCharacterID || entry.sourcePartyMemberID))return entry;
+      const surprised=entry.activeConditions?.some(c=>c.name==='Surprised');
+      const activeConditions=entry.activeConditions?.filter(c=>c.name!=='Surprised');
+      const max=entry.maxStamina??0;
+      return {...entry, activeConditions, conditions:activeConditions?.map(conditionLabel)??entry.conditions,
+        maxAP:surprised?entry.maxAP+2:entry.maxAP,
+        stamina: Math.min(max,(entry.stamina??max)+Math.ceil(max/2))};
+    });
+  }
   let nextIndex = activeIndex;
   let wrapped = false;
   for (let attempts = 0; attempts < order.length; attempts += 1) {
@@ -249,6 +261,20 @@ export function resolveDamage(combatant: Combatant, input: DamageResolutionInput
   }
   let amount = originalAmount;
   const steps: string[] = [];
+  if (input.beta11) {
+    const type=input.damageType;
+    const group=PHYSICAL.has(type)?'Physical':ELEMENTAL.has(type)?'Elemental':'';
+    const limited=Boolean(group && /^(Normal|Heavy)$/.test(input.severity) &&
+      (hasType(combatant.reductions,group) || (combatant.reductions??'').includes(group==='Physical'?'PDR':'EDR')));
+    const resistant=limited || hasType(combatant.resistances,type);
+    const vulnerable=hasType(combatant.vulnerabilities,type);
+    if (type==='True') steps.push('True damage cannot be reduced.');
+    else if (hasType(combatant.immunities,type)) { amount=0; steps.push(type+' immunity.'); }
+    else if (resistant && vulnerable) steps.push('Resistance and vulnerability cancel.');
+    else if (resistant) { amount=amount<=1?0:Math.ceil(amount/2); steps.push('Resistance halves damage, reducing it by at least 1.'); }
+    else if (vulnerable) { amount*=2; steps.push('Vulnerability doubles damage.'); }
+    return {originalAmount,finalAmount:amount,hpAfter:combatant.hp-amount,steps};
+  }
   if (hasType(combatant.immunities, input.damageType)) {
     return { originalAmount, finalAmount: 0, hpAfter: combatant.hp, steps: [`${input.damageType} Immunity prevents all damage.`] };
   }

@@ -49,3 +49,27 @@ describe('live combat rules', () => {
     expect(undoLastCombatChange(changed).combatants.map(({ hp }) => hp)).toEqual([12, 12]);
   });
 });
+
+describe('0.11 saved encounters', () => {
+  it('applies the minimum reduction, double vulnerability and cancellation', () => {
+    const hero=fighter('1','Ivy');
+    const hit: Parameters<typeof resolveDamage>[1]={mode:'Damage',amount:1,severity:'Normal',damageType:'Fire',beta11:true};
+    expect(resolveDamage({...hero,resistances:'Fire'},hit).finalAmount).toBe(0);
+    expect(resolveDamage({...hero,resistances:'Fire'},{...hit,amount:7}).finalAmount).toBe(4);
+    expect(resolveDamage({...hero,vulnerabilities:'Fire'},{...hit,amount:5}).finalAmount).toBe(10);
+    expect(resolveDamage({...hero,vulnerabilities:'Fire',resistances:'Fire'},{...hit,amount:5}).finalAmount).toBe(5);
+    expect(resolveDamage({...hero,immunities:'True'},{...hit,damageType:'True'}).finalAmount).toBe(1);
+    for(const severity of ['Normal','Heavy','Brutal','Critical'] as const){
+      const amount=resolveDamage({...hero,reductions:'Limited Elemental Resistance'},{...hit,amount:5,severity}).finalAmount;
+      expect(amount).toBe(['Normal','Heavy'].includes(severity)?3:5);
+    }
+  });
+  it('recovers half stamina at turn end, removes surprise and permits undo', () => {
+    const hero={...fighter('1','Ivy'),sourceCharacterID:'ivy',stamina:0,maxStamina:3,maxAP:2,activeConditions:[{id:'s',name:'Surprised',level:1,source:'Sheet',expiresAt:'Manual' as const}]};
+    const started=startCombatTurns(combat([hero]));
+    const next=advanceCombatTurn(started,true);
+    expect(next.combatants[0]).toMatchObject({stamina:2,maxAP:4,ap:4,activeConditions:[]});
+    expect(undoLastCombatChange(next).combatants[0]).toMatchObject({stamina:0,maxAP:2,activeConditions:hero.activeConditions});
+    expect(advanceCombatTurn(started).combatants[0].stamina).toBe(0);
+  });
+});

@@ -260,6 +260,7 @@ export function powerAccessForCharacter({
       ? { state: 'Available', reason: origin === 'GM Vault' ? 'Eligible for this private GM Vault entry.' : 'Eligible to accept from the shared campaign Vault.', canAddVaultEntry: true }
       : { state: 'Locked', reason: eligibility.reason, canAddVaultEntry: false };
   }
+  if (character.betaHero) return {state:'Available',reason:'Review class requirements and select known powers in the 0.11 builder.',canAddVaultEntry:false};
   return kind === 'Spell'
     ? spellListEligibility(character, power as Spell, reference)
     : maneuverListEligibility(character, reference);

@@ -220,6 +220,7 @@ export function weaponPropertyRuleID(name: string, targetTitle?: string): string
 }
 
 function rulesVersion(entry: RuleReferenceEntry): string {
+  if (entry.sourceDocument === 'DC20 Beta 0.11') return '0.11';
   return entry.page.match(/\b\d+\.\d+\.\d+\b/)?.[0]
     ?? entry.sourceDocument?.match(/\b\d+\.\d+\.\d+\b/)?.[0]
     ?? CURRENT_RULES_VERSION;
@@ -233,6 +234,7 @@ function buildAliasPattern(aliases: RuleAlias[]): RegExp | null {
 }
 
 export function buildRuleRegistry(reference: RulesReferenceData): RuleRegistry {
+  const beta = reference.source === 'DC20 Beta 0.11';
   const titleLookup = new Map<string, RuleReferenceEntry>();
   for (const entry of reference.entries) if (!titleLookup.has(entry.title)) titleLookup.set(entry.title, entry);
   const entries: RuleRegistryEntry[] = [];
@@ -246,7 +248,7 @@ export function buildRuleRegistry(reference: RulesReferenceData): RuleRegistry {
       id: concept.id,
       canonicalName: concept.name,
       category: concept.category,
-      shortDefinition: concept.definition ?? ruleReference.summary,
+      shortDefinition: beta ? ruleReference.summary : concept.definition ?? ruleReference.summary,
       ruleEntryID: ruleReference.id,
       source: ruleReference.sourceDocument ?? reference.source,
       rulesVersion: rulesVersion(ruleReference),
@@ -258,7 +260,7 @@ export function buildRuleRegistry(reference: RulesReferenceData): RuleRegistry {
     });
   }
 
-  for (const property of EQUIPMENT_PROPERTIES) {
+  for (const property of beta ? [] : EQUIPMENT_PROPERTIES) {
     const ruleReference = titleLookup.get(property.targetTitle);
     if (ruleReference) {
       const propertyType = equipmentPropertyCategory(property.targetTitle).replace(/ Property$/, '');
@@ -318,7 +320,7 @@ export function buildRuleRegistry(reference: RulesReferenceData): RuleRegistry {
     if (coveredRuleEntries.has(ruleReference.id)) continue;
     const prefix = ruleReference.kind.toLowerCase();
     entries.push({
-      id: `${prefix}.${slug(ruleReference.section)}.${slug(ruleReference.subsection)}.${slug(ruleReference.title)}`,
+      id: beta ? ruleReference.id : `${prefix}.${slug(ruleReference.section)}.${slug(ruleReference.subsection)}.${slug(ruleReference.title)}`,
       canonicalName: ruleReference.title,
       category: ruleReference.kind,
       shortDefinition: ruleReference.summary,
@@ -351,7 +353,7 @@ export function buildRuleRegistry(reference: RulesReferenceData): RuleRegistry {
     }
   }
   return {
-    version: CURRENT_RULES_VERSION,
+    version: beta ? '0.11' : CURRENT_RULES_VERSION,
     entries,
     byID,
     byRuleEntryID,

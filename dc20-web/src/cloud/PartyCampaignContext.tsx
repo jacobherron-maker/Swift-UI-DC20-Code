@@ -1,3 +1,4 @@
+import { useBeta } from '../beta11/context';
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import {
@@ -188,6 +189,7 @@ function emptyParty(id: string, role: PartyCampaignRole): PartyCampaignSnapshot 
 
 export function PartyCampaignProvider({ children, links }: { children: ReactNode; links: CampaignPartyLink[] }) {
   const { isConfigured, user } = useAuth();
+  const beta = Boolean(useBeta());
   const characters = useCampaignStore((state) => state.characters);
   const updateLocalCharacter = useCampaignStore((state) => state.updateCharacter);
   const customEquipment = useCampaignStore((state) => state.campaignData.customEquipment);
@@ -384,11 +386,12 @@ export function PartyCampaignProvider({ children, links }: { children: ReactNode
   useEffect(() => {
     if (!firestore || !user) return;
     const inviteCode = new URL(window.location.href).searchParams.get('partyInvite')?.trim();
-    if (!inviteCode) return;
+    if (!inviteCode || inviteCode.startsWith('b11-') !== beta) return;
     setStatus('loading');
     void getDoc(doc(firestore, 'party_invites', inviteCode)).then((snapshot) => {
       if (!snapshot.exists()) throw new Error('This party invitation is no longer available.');
       const data = snapshot.data() as PartyInviteDocument;
+      if (data.campaign_id.startsWith('b11-') !== beta) throw new Error('This invitation belongs to a different edition.');
       if (!data.active) throw new Error('This party invitation has been disabled.');
       setPendingInvite({
         code: inviteCode,
@@ -398,7 +401,7 @@ export function PartyCampaignProvider({ children, links }: { children: ReactNode
       });
       setStatus('ready');
     }).catch((caught) => reportError(caught, 'The party invitation could not be opened.'));
-  }, [reportError, user]);
+  }, [beta, reportError, user]);
 
   const requireCloud = useCallback(() => {
     if (!firestore || !user) throw new Error('Sign in to a configured DC20 Hub account to use group campaigns.');
@@ -409,8 +412,8 @@ export function PartyCampaignProvider({ children, links }: { children: ReactNode
     const { database, currentUser } = requireCloud();
     setStatus('saving');
     setError('');
-    const partyId = generateUUID();
-    const inviteCode = generateUUID().replaceAll('-', '').slice(0, 20);
+    const partyId = (beta?'b11-':'')+generateUUID();
+    const inviteCode = (beta?'b11-':'')+generateUUID().replaceAll('-', '').slice(0, 20);
     const now = new Date().toISOString();
     const creatorName = displayNameForUser(currentUser);
     try {
@@ -454,7 +457,7 @@ export function PartyCampaignProvider({ children, links }: { children: ReactNode
       reportError(caught, 'The group campaign could not be created.');
       throw caught;
     }
-  }, [reportError, requireCloud]);
+  }, [beta, reportError, requireCloud]);
 
   const joinPartyCampaign = useCallback(async (inviteCode: string, character: Character) => {
     const { database, currentUser } = requireCloud();
@@ -464,6 +467,7 @@ export function PartyCampaignProvider({ children, links }: { children: ReactNode
       const inviteSnapshot = await getDoc(doc(database, 'party_invites', inviteCode));
       if (!inviteSnapshot.exists()) throw new Error('This party invitation is no longer available.');
       const invite = inviteSnapshot.data() as PartyInviteDocument;
+      if (invite.campaign_id.startsWith('b11-') !== beta) throw new Error('This invitation belongs to a different edition.');
       if (!invite.active) throw new Error('This party invitation has been disabled.');
       const now = new Date().toISOString();
       const memberReference = doc(database, 'party_campaigns', invite.campaign_id, 'members', currentUser.uid);
@@ -496,7 +500,7 @@ export function PartyCampaignProvider({ children, links }: { children: ReactNode
       reportError(caught, 'The character could not join this campaign.');
       throw caught;
     }
-  }, [customEquipment, reportError, requireCloud]);
+  }, [beta, customEquipment, reportError, requireCloud]);
 
   const publishCharacter = useCallback(async (partyId: string, role: PartyCampaignRole, character?: Character) => {
     const { database, currentUser } = requireCloud();

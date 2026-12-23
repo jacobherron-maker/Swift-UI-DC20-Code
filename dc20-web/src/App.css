@@ -482,3 +482,12 @@ button,
     print-color-adjust: exact;
   }
 }
+
+/* Keep text on library, campaign and equipment surfaces readable in light mode. */
+.dc20-theme:not(.dark) .app-main :is([class*="bg-[radial-gradient"],[class*="to-slate-950"],[class*="to-slate-900"],[class*="from-slate-950"],[class*="from-slate-800"]) {
+  background-image: linear-gradient(145deg, var(--theme-bg-secondary), #ffffff);
+}
+.dc20-theme:not(.dark) .app-main :is(.theme-primary-button,.btn-primary,.bg-violet-600,.bg-purple-600),
+.dc20-theme:not(.dark) .app-main :is(.theme-primary-button,.btn-primary,.bg-violet-600,.bg-purple-600) :is(.text-white,.text-slate-400) {
+  color: white !important;
+}

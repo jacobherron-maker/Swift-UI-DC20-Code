@@ -1,3 +1,5 @@
+import HeroSheet from '../../beta11/HeroSheet';
+import { useBeta } from '../../beta11/context';
 import { useEffect, useState } from 'react';
 import { useAuth } from '../../auth/AuthContext';
 import { usePartyCampaigns } from '../../cloud/PartyCampaignContext';
@@ -40,6 +42,7 @@ export default function CampaignView({ focusRequest, onFocusHandled }: { focusRe
     updateCombat,
   } = useCampaignStore();
   const { user } = useAuth();
+  const beta=useBeta();
   const partyHub = usePartyCampaigns();
   const [selectedNoteId, setSelectedNoteId] = useState<string | null>(null);
   const [joinCharacterId, setJoinCharacterId] = useState('');
@@ -224,6 +227,7 @@ export default function CampaignView({ focusRequest, onFocusHandled }: { focusRe
   };
 
   if (viewedCharacter) {
+    if (beta && viewedCharacter.betaHero) return <div className="h-full min-h-0 overflow-auto"><HeroSheet character={viewedCharacter} readOnly onClose={()=>setViewedMember(null)}/></div>;
     return <div className="h-full min-h-0 overflow-y-auto overscroll-contain"><CharacterSheet character={viewedCharacter} readOnly onClose={() => setViewedMember(null)} /></div>;
   }
 

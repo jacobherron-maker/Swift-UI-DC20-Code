@@ -709,6 +709,8 @@ export interface CharacterBuildData {
 }
 
 export interface Character {
+  /** Snapshot for the 0.11 party sheet. Shared tools use the common fields below. */
+  betaHero?: import('../beta11/rules').Hero;
   id: string;
   name: string;
   /** Optimized square portrait stored with the character for backups and cloud sync. */

@@ -1,3 +1,6 @@
+import { useBeta } from '../../beta11/context';
+import { fromCharacter } from '../../beta11/bridge';
+import { stats } from '../../beta11/rules';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useAuth } from '../../auth/AuthContext';
 import { usePartyCampaigns } from '../../cloud/PartyCampaignContext';
@@ -430,6 +433,7 @@ function EquipmentDetail({ item, characters, character, classReference, ancestry
   const weapon = weaponMechanicalProfile(item);
   const defense = defensiveEquipmentProfile(item);
   const potionHealing = healingPotionAmount(item);
+  const beta=useBeta();
   const access = equipmentAccessForCharacter(character, item, classReference, ancestryTraits);
   const provenance = equipmentProvenance(item, isCustom);
   const selectedParty = gmParties.find(({ id }) => id === partyID) ?? null;
@@ -459,6 +463,7 @@ function EquipmentDetail({ item, characters, character, classReference, ancestry
 
     {notice && <p role="status" className="mt-4 rounded-xl border border-emerald-400/20 bg-emerald-500/10 px-4 py-3 text-sm font-bold text-emerald-100">{notice}</p>}
     {isCustom && <div className="mt-5"><CustomItemEditor key={item.id} item={item} propertyOptions={propertyOptions} onSave={onCustomSave} onDelete={onCustomDelete} /></div>}
+    {beta && character?.betaHero && isEquipmentEquippable(item) && <BetaPreview character={character} item={item} catalog={catalog}/>}
     {preview && <LoadoutPreview current={preview.current} next={preview.next} item={item} />}
     <EquipmentTableControls item={item} character={character} classReference={classReference} ancestryTraits={ancestryTraits} catalog={catalog} combat={combat} onCharacterChange={onCharacterChange} onCombatChange={onCombatChange} />
 
@@ -481,6 +486,21 @@ function EquipmentDetail({ item, characters, character, classReference, ancestry
   </article>;
 }
 
+function BetaPreview({character,item,catalog}:{character:Character;item:EquipmentCatalogItem;catalog:EquipmentCatalogItem[]}) {
+  const beta=useBeta()!;
+  let inventory=character.inventoryItems??[];
+  if(!inventory.some(i=>i.equipmentID===item.id))inventory=addEquipmentQuantity(inventory,item,1);
+  const target=inventory.find(i=>i.equipmentID===item.id);
+  if(!target)return null;
+  if(!target.isEquipped)inventory=toggleInventoryEquipped(inventory,target.id,catalog);
+  const next=stats(fromCharacter({...character,inventoryItems:inventory},beta),beta.b);
+  return <section className="mt-5 rounded-2xl border border-violet-400/20 bg-violet-950/15 p-5">
+    <h3 className="font-black text-white">If {item.name} is equipped</h3>
+    <div className="mt-3 grid grid-cols-2 gap-3"><DeltaFact label="Physical Defense" before={character.physicalDefense} after={next.pd}/><DeltaFact label="Area Defense" before={character.arcaneDefense} after={next.ad}/></div>
+    <p className="mt-3 text-xs text-slate-400">Includes 0.11 core armor and shields. Apply custom or supplemental bonuses in Adjustments.</p>
+  </section>;
+}
+
 function LoadoutPreview({ current, next, item }: { current: ReturnType<typeof deriveCharacter>; next: ReturnType<typeof deriveCharacter>; item: EquipmentCatalogItem }) {
   const values: Array<[string, number, number]> = [['Physical Defense', current.physicalDefense, next.physicalDefense], ['Area Defense', current.arcaneDefense, next.arcaneDefense], ['Speed', current.speed, next.speed], ['Maximum HP', current.maxHP, next.maxHP], ['Maximum SP', current.maxStamina, next.maxStamina], ['Maximum MP', current.maxMana, next.maxMana], ['Martial Check', current.martialCheck, next.martialCheck], ['Spell Check', current.spellCheck, next.spellCheck], ['Save DC', current.saveDC, next.saveDC]];
   return <section className="mt-5 rounded-2xl border border-violet-400/20 bg-violet-950/15 p-5"><p className="text-[10px] font-black uppercase tracking-[0.18em] text-violet-300">Character-aware loadout preview</p><h3 className="mt-1 text-xl font-black text-white">If {item.name} is equipped{item.requiresAttunement ? ' and attuned' : ''}</h3><p className="mt-2 text-xs leading-5 text-slate-500">This preview uses the character’s current class, Training, Traits, equipment slots, hand limits, and active item effects. Unchanged values remain visible for context.</p><div className="mt-4 grid gap-2 sm:grid-cols-3">{values.map(([label, before, after]) => <DeltaFact key={label} label={label} before={before} after={after} />)}</div><div className="mt-3 grid gap-2 sm:grid-cols-3"><DeltaFact label="Physical DR" before={current.physicalDR} after={next.physicalDR} boolean /><DeltaFact label="Elemental DR" before={current.elementalDR} after={next.elementalDR} boolean /><DeltaFact label="Mystical DR" before={current.mysticalDR} after={next.mysticalDR} boolean /></div></section>;
@@ -497,8 +517,8 @@ function EquipmentTableControls({ item, character, classReference, ancestryTrait
   const matches = character?.inventoryItems?.filter(({ equipmentID }) => equipmentID === item.id) ?? [];
   const weapon = weaponMechanicalProfile(item);
   const capacity = equipmentUseCapacity(item);
-  const modifiers = character && classReference ? equippedCombatModifiers(character, catalog, classReference, ancestryTraits) : null;
-  const derived = character && classReference ? deriveCharacter(character, classReference, ancestryTraits, catalog) : null;
+  const modifiers = character && classReference ? equippedCombatModifiers(character, catalog, classReference, ancestryTraits) : character?.betaHero ? {weaponDamageBonus:0,attackAndSpellDisadvantage:0} : null;
+  const derived = character && classReference ? deriveCharacter(character, classReference, ancestryTraits, catalog) : character?.betaHero ? {martialCheck:character.combatMastery+character.primeModifier-character.betaHero.conditions.filter(x=>x==='Exhausted X').length} : null;
   const record = (text: string, kind: 'Note' | 'Healing' | 'Resource') => {
     if (!combat) return;
     onCombatChange({ ...combat, history: [...(combat.history ?? []), { id: generateUUID(), timestamp: new Date().toISOString(), round: combat.round, kind, text, private: false }] });

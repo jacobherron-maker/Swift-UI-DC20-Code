@@ -1,3 +1,4 @@
+import { useBeta } from '../beta11/context';
 import { useEffect, useState } from 'react';
 import type { CharacterReferenceData } from '../types/models';
 import { augmentCharacterReference } from '../data/supplementalClasses';
@@ -38,11 +39,14 @@ export function useCharacterReference(): {
   isLoading: boolean;
   error: string | null;
 } {
+  const beta = useBeta();
+  const scoped = Boolean(beta);
   const [reference, setReference] = useState<CharacterReferenceData | null>(cache);
   const [isLoading, setIsLoading] = useState(cache === null);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
+    if (scoped) return;
     let cancelled = false;
     fetchReference()
       .then((loaded) => {
@@ -57,7 +61,8 @@ export function useCharacterReference(): {
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [scoped]);
 
+  if (beta) return { reference: beta.character, isLoading:false, error:null };
   return { reference, isLoading, error };
 }

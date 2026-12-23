@@ -1,4 +1,7 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useBeta } from './beta11/context';
+import { PartyCampaignProvider } from './cloud/PartyCampaignContext';
+import BetaCombat from './beta11/BetaCombat';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { CSSProperties } from 'react';
 import { useCampaignStore } from './store/campaignStore';
 import Sidebar from './components/layout/Sidebar';
@@ -35,8 +38,9 @@ const INTERFACE_SCALE_PIXELS = { Small: 14, Standard: 16, Large: 18, 'Extra Larg
 function App() {
   const [rulesVersion, setRulesVersion] = useState<RulesVersion>(() => {
     try {
-      if (!new URL(window.location.href).searchParams.has('partyInvite') &&
-          localStorage.getItem('dc20hub:edition') === RulesVersionValues.BETA_0_11) return RulesVersionValues.BETA_0_11;
+      const invite = new URL(window.location.href).searchParams.get('partyInvite');
+      if (invite) return invite.startsWith('b11-') ? RulesVersionValues.BETA_0_11 : DEFAULT_RULES_VERSION;
+      if (localStorage.getItem('dc20hub:edition') === RulesVersionValues.BETA_0_11) return RulesVersionValues.BETA_0_11;
     } catch { /* Storage can be disabled. */ }
     return DEFAULT_RULES_VERSION;
   });
@@ -45,12 +49,15 @@ function App() {
     try { localStorage.setItem('dc20hub:edition', version); } catch { /* In-memory selection still works. */ }
   }
   return rulesVersion === RulesVersionValues.BETA_0_11
-    ? <BetaWorkspace onReturn={() => switchEdition(DEFAULT_RULES_VERSION)} />
-    : <LegacyWorkspace onSwitch={switchEdition} />;
+    ? <BetaWorkspace onReturn={() => switchEdition(DEFAULT_RULES_VERSION)}><HubWorkspace onSwitch={switchEdition} /></BetaWorkspace>
+    : <HubWorkspace onSwitch={switchEdition} />;
 }
 
-function LegacyWorkspace({onSwitch}: {onSwitch: (version: RulesVersion) => void}) {
+function HubWorkspace({onSwitch}: {onSwitch: (version: RulesVersion) => void}) {
   const { currentSection, selectedPaletteID, customPalettes, appearanceSettings, campaignData, characters, selectedCharacterId, selectedCampaignId, loadCampaign, saveCampaign, setCurrentSection, selectCharacter, selectMonster, selectEncounter, selectCampaign } = useCampaignStore();
+  const beta=useBeta();
+  const campaigns=campaignData.campaigns;
+  const links=useMemo(()=>campaigns.flatMap(c=>c.party?[c.party]:[]),[campaigns]);
   const characterPanelRef = useRef<HTMLDivElement>(null);
   const [overlay, setOverlay] = useState<GlobalOverlay>(null);
   const [focusRequest, setFocusRequest] = useState<ContentFocusRequest | null>(null);
@@ -63,7 +70,7 @@ function LegacyWorkspace({onSwitch}: {onSwitch: (version: RulesVersion) => void}
   const selectedCampaign = campaignData.campaigns.find(({ id }) => id === selectedCampaignId) ?? campaignData.campaigns[0];
   const globalPalette = themePalette(selectedPaletteID, customPalettes);
   const classPalette = appearanceSettings.automaticClassThemes && currentDestination === 'Characters'
-    ? paletteForClass(selectedCharacter?.class) : undefined;
+    ? paletteForClass(beta && selectedCharacter?.class==='Berserker' ? 'Barbarian' : selectedCharacter?.class) : undefined;
   const campaignPalette = appearanceSettings.campaignThemes && currentDestination === 'Campaigns' && selectedCampaign?.appearance
     ? selectedCampaign.appearance.paletteSnapshot ?? themePalette(selectedCampaign.appearance.paletteID, customPalettes)
     : undefined;
@@ -161,6 +168,7 @@ function LegacyWorkspace({onSwitch}: {onSwitch: (version: RulesVersion) => void}
   const activeEncounter = activeEncounterSection(currentSection);
 
   return (
+    <PartyCampaignProvider links={links}>
     <RulesCrossLinkProvider onOpenFullRule={openFullRule}>
     <div data-palette={palette.id} data-texture={appearanceSettings.backgroundTexture} data-animation={appearanceSettings.animationLevel} style={themeStyle} className={`dc20-theme flex h-[100dvh] min-h-[100dvh] overflow-hidden ${isDarkMode ? 'dark' : ''}`}>
       <Sidebar onOpenCreate={() => setOverlay('create')} onOpenSearch={() => setOverlay('search')} onOpenTools={() => setOverlay('tools')} />
@@ -169,7 +177,7 @@ function LegacyWorkspace({onSwitch}: {onSwitch: (version: RulesVersion) => void}
           onOpenCreate={() => setOverlay('create')}
           onOpenSearch={() => setOverlay('search')}
           onOpenTools={() => setOverlay('tools')}
-          rulesVersion={DEFAULT_RULES_VERSION}
+          rulesVersion={beta ? RulesVersionValues.BETA_0_11 : DEFAULT_RULES_VERSION}
           onRulesVersionChange={onSwitch}
         />
         <main className="app-main min-h-0 flex-1 overflow-hidden">
@@ -180,7 +188,7 @@ function LegacyWorkspace({onSwitch}: {onSwitch: (version: RulesVersion) => void}
             <div className="min-h-0 flex-1 overflow-hidden">
               <div className={activeEncounter === HubSectionValues.ENCOUNTERS ? 'h-full overflow-y-auto overscroll-contain lg:overflow-hidden' : 'hidden'}><EncountersView focusRequest={focusRequest?.kind === 'encounter' ? focusRequest : null} onFocusHandled={clearFocus} /></div>
               <div className={activeEncounter === HubSectionValues.MONSTERS ? 'h-full overflow-y-auto overscroll-contain lg:overflow-hidden' : 'hidden'}><MonstersView focusRequest={focusRequest?.kind === 'monster' ? focusRequest : null} onFocusHandled={clearFocus} /></div>
-              <div className={activeEncounter === HubSectionValues.COMBAT ? 'h-full overflow-y-auto overscroll-contain lg:overflow-hidden' : 'hidden'}><CombatView /></div>
+              <div className={activeEncounter === HubSectionValues.COMBAT ? 'h-full overflow-y-auto overscroll-contain lg:overflow-hidden' : 'hidden'}>{beta ? <BetaCombat /> : <CombatView />}</div>
             </div>
           </div>
           <div className={destinationClass('Library', 'flex flex-col overflow-hidden')}>
@@ -201,6 +209,7 @@ function LegacyWorkspace({onSwitch}: {onSwitch: (version: RulesVersion) => void}
       {overlay === 'tools' && <GMToolsDialog onClose={() => setOverlay(null)} onOpenSearch={() => setOverlay('search')} />}
     </div>
     </RulesCrossLinkProvider>
+    </PartyCampaignProvider>
   );
 }
 

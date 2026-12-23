@@ -1,9 +1,9 @@
+import { useBeta } from '../beta11/context';
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { useRulesReference } from '../hooks/useRulesReference';
 import { buildRuleRegistry, type RuleRegistryEntry } from './ruleRegistry';
 import { RulesCrossLinkContext, useRulesCrossLink, type OpenRuleOptions, type RulesCrossLinkValue } from './useRulesCrossLink';
-const PINNED_KEY = 'dc20.rules.pinned';
-const RECENT_KEY = 'dc20.rules.recent';
+
 
 function storedList(key: string): string[] {
   if (typeof window === 'undefined') return [];
@@ -21,6 +21,9 @@ function saveStoredList(key: string, values: string[]) {
 }
 
 export function RulesCrossLinkProvider({ children, onOpenFullRule }: { children: ReactNode; onOpenFullRule: (ruleEntryID: string) => void }) {
+  const suffix = useBeta() ? '.0.11' : '';
+  const PINNED_KEY = 'dc20.rules.pinned'+suffix;
+  const RECENT_KEY = 'dc20.rules.recent'+suffix;
   const { reference, isLoading, error } = useRulesReference();
   const registry = useMemo(() => reference ? buildRuleRegistry(reference) : null, [reference]);
   const [active, setActive] = useState<{ ruleID: string; sourceVersion?: string } | null>(null);
@@ -35,7 +38,7 @@ export function RulesCrossLinkProvider({ children, onOpenFullRule }: { children:
       saveStoredList(RECENT_KEY, next);
       return next;
     });
-  }, []);
+  }, [RECENT_KEY]);
 
   const openRule = useCallback((ruleID: string, options: OpenRuleOptions = {}) => {
     if (registry && !registry.byID.has(ruleID)) console.warn(`[rules-cross-link] Missing rule reference: ${ruleID}`);
@@ -62,7 +65,7 @@ export function RulesCrossLinkProvider({ children, onOpenFullRule }: { children:
       saveStoredList(PINNED_KEY, next);
       return next;
     });
-  }, []);
+  }, [PINNED_KEY]);
 
   const value = useMemo<RulesCrossLinkValue>(() => ({
     registry,

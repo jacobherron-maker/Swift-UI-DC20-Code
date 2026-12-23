@@ -46,21 +46,21 @@ export default function Sheet({
   b,
   items,
   change,
-  edit,
-  remove,
+  readOnly,
 }: {
   h: Hero;
   b: Book;
   items: Entry[];
   change: (h: Hero) => void;
-  edit: () => void;
-  remove: () => void;
+  readOnly: boolean;
 }) {
   const s = stats(h, b);
   const [result, show] = useState('');
   const [mode, choose] = useState('Normal');
   const roll = (name: string, modifier: number, heavy = false) => {
-    const { chosen, rolls } = rollD20WithAdjustment(['DisADV', 'Normal', 'ADV'].indexOf(mode) - 1 - Number(heavy));
+    const { chosen, rolls } = rollD20WithAdjustment(
+      ['DisADV', 'Normal', 'ADV'].indexOf(mode) - 1 - Number(heavy),
+    );
     show(
       name +
         ' · ' +
@@ -83,20 +83,8 @@ export default function Sheet({
       </button>
     );
   };
-  const powers = [...h.spells, ...h.maneuvers, ...h.gear, ...h.talents, ...h.boons].filter(Boolean);
   return (
-    <>
-      <div className="titlebar">
-        <div>
-          <small>
-            Level {h.level} · {h.ancestry} {h.profession} {h.subclass}
-          </small>
-          <h1>{h.name}</h1>
-        </div>
-        <button className="primary" onClick={edit}>
-          Edit character
-        </button>
-      </div>
+    <fieldset disabled={readOnly}>
       {s.checks.length > 0 && (
         <details className="warning">
           <summary>Review build · {s.checks.length}</summary>
@@ -155,25 +143,6 @@ export default function Sheet({
                 .map(([name, rank]) => name + ' · ' + ranks[rank])
                 .join(' / ')}
             </p>
-          </section>
-          <section className="panel">
-            <h2>Known powers & gear</h2>
-            {!powers.length && <p>Choose powers and equipment in Edit character.</p>}
-            {powers.map((name, i) => {
-              const item = items.find(
-                (x) =>
-                  x.title === name &&
-                  ['Spells', 'Maneuvers', 'Equipment', 'Character Creation Rules'].includes(x.category),
-              );
-              return item ? (
-                <details key={i}>
-                  <summary>{name}</summary>
-                  <Article item={item} />
-                </details>
-              ) : (
-                <p key={i}>{name}</p>
-              );
-            })}
           </section>
         </div>
         <aside className="stack">
@@ -243,20 +212,14 @@ export default function Sheet({
             {s.exhaustion >= 6 && <p role="alert">Exhausted 6 causes death.</p>}
             {!!h.conditions.length && (
               <p>
-                AP and HP limits, Exhausted penalties and surprise apply automatically. Resolve other effects and
-                durations manually.
+                AP and HP limits, Exhausted penalties and surprise apply automatically. Resolve other effects
+                and durations manually.
               </p>
             )}
             <p>{[h.ancestry, h.second, ...h.traits, ...h.paths].filter(Boolean).join(' · ')}</p>
-            <p>{h.background}</p>
-            <label>
-              Notes
-              <textarea rows={6} value={h.notes} onChange={(e) => change({ ...h, notes: e.target.value })} />
-            </label>
-            <button onClick={remove}>Delete 0.11 character</button>
           </section>
         </aside>
       </div>
-    </>
+    </fieldset>
   );
 }

@@ -1,4 +1,5 @@
-import { useEffect, useState } from 'react';
+import { migratePersistedState } from '../store/campaignStore';
+import { useCallback, useEffect, useState } from 'react';
 import { doc, getDoc, runTransaction } from 'firebase/firestore';
 import { firestore } from '../lib/firebase';
 import { generateUUID } from '../utils/gameUtils';
@@ -19,6 +20,7 @@ export interface Save {
   heroes: Hero[];
   encounter: Encounter | null;
   journal: string;
+  hub?: Omit<ReturnType<typeof migratePersistedState>, 'characters' | 'currentSection' | 'lastSavedAt'>;
 }
 export function emptySave(): Save {
   return { format: 'dc20hub-0.11', version: 1, revision: '', heroes: [], encounter: null, journal: '' };
@@ -27,6 +29,22 @@ function validHero(h: Hero) {
   const model = blank();
   return (
     !!h.id &&
+    (!h.avatarDataURL ||
+      (typeof h.avatarDataURL === 'string' && /^data:image\/(webp|jpeg|png);base64,/.test(h.avatarDataURL))) &&
+    (!h.inventory ||
+      (Array.isArray(h.inventory) &&
+        h.inventory.every(
+          (i) => typeof i.id === 'string' && typeof i.equipmentID === 'string' && Number.isFinite(i.quantity),
+        ))) &&
+    (!h.effects ||
+      (Array.isArray(h.effects) &&
+        h.effects.every((e) => typeof e.id === 'string' && typeof e.name === 'string'))) &&
+    (!h.companions ||
+      (Array.isArray(h.companions) &&
+        h.companions.every((c) => typeof c.id === 'string' && typeof c.name === 'string' && c.attributes))) &&
+    (!h.vault ||
+      (Array.isArray(h.vault) &&
+        h.vault.every((v) => typeof v.id === 'string' && typeof v.name === 'string'))) &&
     Number.isInteger(h.level) &&
     h.level >= 1 &&
     h.level <= 20 &&
@@ -70,7 +88,9 @@ function validEncounter(e: Encounter, heroes: Hero[]) {
     const members = slot.team === 'PC' ? pcs : enemies;
     for (const id of slot.members) {
       if (typeof id !== 'string' || members.has(id)) return false;
-      if (slot.team === 'PC' ? !expected.has(id) : !/^([1-9][0-9]*|0)$/.test(id) || Number(id) >= e.enemies.length)
+      if (
+        slot.team === 'PC' ? !expected.has(id) : !/^([1-9][0-9]*|0)$/.test(id) || Number(id) >= e.enemies.length
+      )
         return false;
       members.add(id);
     }
@@ -91,7 +111,40 @@ export function readSave(json: string): Save {
     (e !== null && !validEncounter(e, s.heroes))
   )
     throw Error('Invalid 0.11 save');
+  if (s.hub !== undefined) {
+    if (!s.hub?.campaignData || !Array.isArray(s.hub.campaignData.campaigns))
+      throw Error('Invalid 0.11 workspace');
+    s.hub = hubData(migratePersistedState({ ...s.hub, characters: [] }));
+    if (s.hub.campaignData.campaigns.some((c) => c.party && !c.party.partyId.startsWith('b11-')))
+      throw Error('Wrong party edition');
+  }
   return s;
+}
+export function hubData(state: ReturnType<typeof migratePersistedState>): NonNullable<Save['hub']> {
+  const {
+    campaignData,
+    selectedCharacterId,
+    selectedMonsterId,
+    selectedEncounterId,
+    selectedCombatId,
+    selectedCampaignId,
+    isDarkMode,
+    selectedPaletteID,
+    customPalettes,
+    appearanceSettings,
+  } = state;
+  return {
+    campaignData,
+    selectedCharacterId,
+    selectedMonsterId,
+    selectedEncounterId,
+    selectedCombatId,
+    selectedCampaignId,
+    isDarkMode,
+    selectedPaletteID,
+    customPalettes,
+    appearanceSettings,
+  };
 }
 // The local copy remains authoritative until its revision has been acknowledged.
 // A transaction never overwrites an edit from another device without review.
@@ -145,7 +198,15 @@ export function useBetaSave(uid?: string) {
               tx.set(ref, { json: JSON.stringify(local.save) });
               return null;
             });
-            if (disposed) return;
+            // A second edit may arrive while this transaction is running.
+            // Acknowledge our own write without discarding the newer local edit.
+            if (disposed) {
+              if (!remote)
+                setLocal((previous) =>
+                  previous.base === local.base ? { ...previous, base: local.save.revision } : previous,
+                );
+              return;
+            }
             if (remote) {
               setConflict(remote);
               return;
@@ -172,8 +233,11 @@ export function useBetaSave(uid?: string) {
       clearTimeout(timer);
     };
   }, [uid, local, conflict, attempt]);
-  const update = (patch: Partial<Save>) =>
-    setLocal((old) => ({ ...old, save: { ...old.save, ...patch, revision: generateUUID() } }));
+  const update = useCallback(
+    (patch: Partial<Save>) =>
+      setLocal((old) => ({ ...old, save: { ...old.save, ...patch, revision: generateUUID() } })),
+    [],
+  );
   const resolve = (useRemote: boolean) => {
     if (!conflict) return;
     setLocal({ save: useRemote ? conflict : local.save, base: conflict.revision });

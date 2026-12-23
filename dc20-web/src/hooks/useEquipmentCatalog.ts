@@ -1,3 +1,4 @@
+import { useBeta } from '../beta11/context';
 import { useEffect, useState } from 'react';
 import type { EquipmentCatalogItem } from '../types/models';
 import { sortByName } from '../utils/gameUtils';
@@ -55,11 +56,14 @@ export function useEquipmentCatalog(): {
   isLoading: boolean;
   error: string | null;
 } {
+  const beta = useBeta();
+  const scoped = Boolean(beta);
   const [equipment, setEquipment] = useState<EquipmentCatalogItem[]>(cache ?? []);
   const [isLoading, setIsLoading] = useState(cache === null);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
+    if (scoped) return;
     let cancelled = false;
     fetchEquipment()
       .then((records) => {
@@ -74,7 +78,8 @@ export function useEquipmentCatalog(): {
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [scoped]);
 
+  if (beta) return { equipment: beta.equipment, isLoading:false, error:null };
   return { equipment, isLoading, error };
 }

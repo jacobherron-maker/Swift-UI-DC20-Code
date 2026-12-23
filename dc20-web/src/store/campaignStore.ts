@@ -1,4 +1,5 @@
-import { create } from 'zustand';
+import { createContext, useContext } from 'react';
+import { create, createStore, useStore, type StateCreator, type StoreApi } from 'zustand';
 import { persist } from 'zustand/middleware';
 import type {
   AppearanceSettings,
@@ -839,9 +840,7 @@ export function parseCampaignBackup(value: unknown): PersistedCampaignState {
   return migratePersistedState(state);
 }
 
-export const useCampaignStore = create<CampaignStore>()(
-  persist(
-    (set, get) => ({
+const campaignState: StateCreator<CampaignStore> = (set, get) => ({
       currentSection: 'Dashboard',
       campaignData: defaultCampaignData,
       characters: [],
@@ -873,9 +872,9 @@ export const useCampaignStore = create<CampaignStore>()(
               ...combatant,
               name: `${character.name}${suffix}`,
               maxHP: character.maxHealthPoints,
-              hp: Math.max(0, character.maxHealthPoints - damage),
+              hp: character.betaHero ? character.healthPoints : Math.max(0, character.maxHealthPoints - damage),
               maxAP: character.maxAP,
-              ap: Math.max(0, character.maxAP - spentAP),
+              ap: character.betaHero ? character.currentAP : Math.max(0, character.maxAP - spentAP),
               physicalDefense: character.physicalDefense,
               arcaneDefense: character.arcaneDefense,
               attackBonus: character.primeModifier + character.combatMastery,
@@ -1097,8 +1096,10 @@ export const useCampaignStore = create<CampaignStore>()(
       removeVaultEntry: (id) => set((state) => ({
         campaignData: { ...state.campaignData, vaultEntries: state.campaignData.vaultEntries.filter((entry) => entry.id !== id) },
       })),
-    }),
-    {
+    });
+
+const legacyStore = create<CampaignStore>()(
+  persist(campaignState, {
       name: 'campaign-store',
       version: STORE_VERSION,
       migrate: (persistedState) => migratePersistedState(persistedState),
@@ -1107,3 +1108,20 @@ export const useCampaignStore = create<CampaignStore>()(
     },
   ),
 );
+
+// The legacy sync provider owns the original persisted store. Other editions
+// supply a per-account instance and serialize it inside their own save.
+export const CampaignScope = createContext<StoreApi<CampaignStore>>(legacyStore);
+export const createWorkspaceStore = () => createStore<CampaignStore>()(campaignState);
+function useScopedCampaign(): CampaignStore;
+function useScopedCampaign<T>(select: (state: CampaignStore) => T): T;
+function useScopedCampaign<T>(select?: (state: CampaignStore) => T) {
+  const store = useContext(CampaignScope);
+  return useStore<StoreApi<CampaignStore>, T | CampaignStore>(store, select ?? ((state) => state));
+}
+export const useCampaignStore = Object.assign(useScopedCampaign, {
+  getState: legacyStore.getState,
+  setState: legacyStore.setState,
+  subscribe: legacyStore.subscribe,
+  persist: legacyStore.persist,
+});

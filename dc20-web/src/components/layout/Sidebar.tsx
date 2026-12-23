@@ -1,3 +1,5 @@
+import { useBeta } from '../../beta11/context';
+import { useAuth } from '../../auth/AuthContext';
 import React, { useState } from 'react';
 import { useCampaignStore } from '../../store/campaignStore';
 import { PRIMARY_DESTINATIONS, primaryDestinationForSection } from '../../navigation/appNavigation';
@@ -12,6 +14,8 @@ interface SidebarProps {
 
 const Sidebar: React.FC<SidebarProps> = ({ onOpenCreate, onOpenSearch, onOpenTools }) => {
   const { currentSection, setCurrentSection } = useCampaignStore();
+  const beta=useBeta();
+  const {user,signOut}=useAuth();
   const [showCustomize, setShowCustomize] = useState(false);
   const [showBackups, setShowBackups] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
@@ -47,6 +51,10 @@ const Sidebar: React.FC<SidebarProps> = ({ onOpenCreate, onOpenSearch, onOpenToo
 
   const utilityButtons = () => (
     <div className="mt-4 space-y-2 border-t border-white/5 pt-4">
+      {beta && <div className="flex flex-wrap items-center justify-between gap-2 px-1 text-xs text-slate-400 lg:hidden">
+        <span role="status">{beta.status}</span>
+        {user && <button className="px-2 py-2 font-bold" onClick={()=>void signOut()}>Sign out</button>}
+      </div>}
       <button type="button" onClick={() => runAndClose(() => setShowCustomize(true))} className="min-h-11 w-full rounded-lg bg-gray-800 py-2 text-sm text-gray-200 hover:bg-gray-700" title="Customize">🎨 Customize</button>
       <button type="button" onClick={() => runAndClose(() => setShowBackups(true))} className="min-h-11 w-full rounded-lg bg-gray-800 py-2 text-sm text-gray-200 hover:bg-gray-700" title="Data and Backups">💾 Data & Backups</button>
     </div>

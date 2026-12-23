@@ -1,3 +1,4 @@
+import { useBeta } from '../beta11/context';
 import { useEffect, useState } from 'react';
 import type { CharacterReferenceData, EquipmentCatalogItem, RulesReferenceData } from '../types/models';
 import { augmentCharacterReference } from '../data/supplementalClasses';
@@ -51,15 +52,19 @@ function loadRules(): Promise<RulesReferenceData> {
 }
 
 export function useRulesReference() {
+  const beta = useBeta();
+  const scoped = Boolean(beta);
   const [reference, setReference] = useState<RulesReferenceData | null>(cache);
   const [isLoading, setIsLoading] = useState(cache === null);
   const [error, setError] = useState<string | null>(null);
   useEffect(() => {
+    if (scoped) return;
     let cancelled = false;
     loadRules().then((loaded) => { if (!cancelled) setReference(loaded); })
       .catch((reason: unknown) => { if (!cancelled) setError(reason instanceof Error ? reason.message : 'Unable to load rules.'); })
       .finally(() => { if (!cancelled) setIsLoading(false); });
     return () => { cancelled = true; };
-  }, []);
+  }, [scoped]);
+  if (beta) return { reference: beta.reference, isLoading:false, error:null };
   return { reference, isLoading, error };
 }
