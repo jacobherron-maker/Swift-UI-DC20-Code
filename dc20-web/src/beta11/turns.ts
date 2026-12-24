@@ -25,8 +25,6 @@ export function advance(e: Encounter, heroes: Hero[], b: Book) {
   } while (!e.order[turn].members.length && turn !== e.turn);
   const changed = heroes.map((h) => {
     if (active.team === 'PC' && active.members.includes(h.id)) h = endTurn(h, b);
-    if (round !== e.round && e.order.some((x) => x.team === 'PC' && x.members.includes(h.id)))
-      return { ...h, spent: { ...h.spent, AP: 0 } };
     return h;
   });
   return { encounter: { ...e, turn, round }, heroes: changed };

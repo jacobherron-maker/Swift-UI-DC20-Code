@@ -29,6 +29,13 @@ function validHero(h: Hero) {
   const model = blank();
   return (
     !!h.id &&
+    (h.turnChecks === undefined ||
+      (h.turnChecks &&
+        typeof h.turnChecks === 'object' &&
+        !Array.isArray(h.turnChecks) &&
+        Object.values(h.turnChecks).every((n) => Number.isInteger(n) && n >= 0 && n <= 100))) &&
+    (h.temporaryHP === undefined || (Number.isInteger(h.temporaryHP) && h.temporaryHP >= 0)) &&
+    (h.deathUnconscious === undefined || typeof h.deathUnconscious === 'boolean') &&
     (!h.avatarDataURL ||
       (typeof h.avatarDataURL === 'string' && /^data:image\/(webp|jpeg|png);base64,/.test(h.avatarDataURL))) &&
     (!h.inventory ||

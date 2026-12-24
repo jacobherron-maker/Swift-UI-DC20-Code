@@ -49,7 +49,15 @@ type Power = Named & {
 };
 export interface Book {
   edition: string;
-  rules: { title: string; chapter: string; group?: string; page: number; paragraphs: string[] }[];
+  rules: {
+    title: string;
+    chapter: string;
+    group?: string;
+    level?: number;
+    subclass?: string;
+    page: number;
+    paragraphs: string[];
+  }[];
   skills: Named[];
   trades: Named[];
   conditions: Named[];
@@ -80,6 +88,9 @@ export function readBook(book: Book) {
 type Scores = Record<DC20Attribute, number>;
 type Numbers = Record<string, number>;
 export interface Hero {
+  turnChecks?: Numbers;
+  temporaryHP?: number;
+  deathUnconscious?: boolean;
   avatarDataURL?: string;
   inventory?: Character['inventoryItems'];
   vault?: Character['vaultEntries'];
@@ -181,9 +192,13 @@ export function stats(h: Hero, b: Book) {
   const count = (items: string[], name: string) => items.filter((v) => v === name).length;
   const stacks = (name: string) => count(h.conditions, name);
   const exhaustion = stacks('Exhausted X');
+  const expert = Number(level >= 5);
+  const master = Number(level >= 9);
+  const isClass = (name: string) => Number(h.profession === name);
   const boons = Number(level >= 15) + Number(level >= 20);
   const paragon = h.subclass === 'Paragon' ? [3, 7, 10].filter((l) => l <= level).length : 0;
-  const talentSlots = pathSlots - boons + paragon;
+  const boon = (name: string) => count(h.boons.slice(0, boons), name);
+  const talentSlots = pathSlots - boons + paragon + boon('Epic Talent');
   const talents = h.talents.slice(0, talentSlots);
   const talent = (name: string) => count(talents, name);
   const traitList = availableTraits(h, b);
@@ -193,31 +208,99 @@ export function stats(h: Hero, b: Book) {
   const magic = count(paths, 'Spellcaster') + talent('Spellcasting Expansion');
   const gear = b.gear.filter((item) => h.gear.includes(item.name));
   const bonus = (name: string) => h.bonuses[name] ?? 0;
-  const speed = 2 * (trait('Quick') - trait('Slow'));
+  const unarmored = !gear.some((g) => g.kind.endsWith('armor'));
+  const heavy = gear.some((g) => g.kind === 'Heavy armor');
+  const martialTraining =
+    martial > 0 ||
+    trait('Martial Training') ||
+    ['Berserker', 'Champion', 'Commander', 'Hunter'].includes(h.profession);
+  const untrained =
+    Number(heavy && !martialTraining) +
+    Number(gear.some((g) => g.kind === 'Shield') && !martialTraining && !isClass('Spellblade'));
+  const focusTraining = total('mana') > 0 || magic > 0 || talent('Spell Scholar') > 0;
+  const focus = (property: string) =>
+    focusTraining
+      ? gear.reduce(
+          (n, g) =>
+            g.kind === 'Focus' && g.detail.includes(property)
+              ? n + (g.detail.includes(property + ' x2') ? 2 : 1)
+              : n,
+          0,
+        )
+      : 0;
+  const speed =
+    2 * (trait('Quick') - trait('Slow') + isClass('Monk') + talent('Swift Berserker')) +
+    (1 + expert) * isClass('Berserker');
+  const staminaMastery = master * isClass('Champion') + 2 * boon('Warmaster');
+  const manaMastery = master * isClass('Wizard');
+  const spLimit = cm + staminaMastery;
+  const mpLimit = cm + manaMastery + boon('Archmage');
+  const saveBonus = 2 * boon('Transcendent');
+  const immunity = (name: string) =>
+    Boolean(
+      (talent('Swift Berserker') && name === 'Surprised') ||
+        (boon('Unbreakable') && name === 'Impaired X') ||
+        (boon('Perfect Focus') && name === 'Dazed X') ||
+        (boon('Perfect Senses') && ['Blinded', 'Deafened'].includes(name)) ||
+        (boon('Transcendent') && ['Charmed', 'Dazed X', 'Doomed X', 'Intimidated', 'Taunted'].includes(name)),
+    );
+  const doomed = immunity('Doomed X') ? 0 : stacks('Doomed X');
+  const healingPenalty = doomed + trait('Dampened Healing');
   const hp =
     total('hp') +
     scores.Might +
     (prestige ? prestige + 1 + scores.Might : 0) +
     martial +
     trait('HP Increase') +
+    isClass('Berserker') * (3 + expert) +
+    isClass('Warlock') * (1 + expert) +
+    talent('Empowered Rage') +
+    talent('Ascended Berserker') +
+    talent('Empowered Contract') +
     (level >= 6 ? talent('Healthy') * 6 : 0) +
     bonus('HP');
+  const hpMax = Math.max(0, hp - doomed);
+  const onDoor = hpMax - (h.spent.HP ?? 0) <= 0;
+  const deathThreshold = -prime - cm;
   const max: Numbers = {
-    HP: Math.max(0, hp - stacks('Doomed X')),
-    AP: Math.max(0, (h.conditions.includes('Surprised') ? 2 : 4) - stacks('Stunned X')),
-    SP: Math.max(0, total('stamina') + martial + bonus('SP')),
-    MP: Math.max(0, total('mana') + 3 * magic + bonus('MP')),
+    HP: hpMax,
+    AP: Math.max(
+      0,
+      4 -
+        (h.conditions.includes('Surprised') && !immunity('Surprised') ? 2 : 0) -
+        stacks('Stunned X') -
+        (onDoor ? 3 - trait('Orcish Resolve') : 0),
+    ),
+    SP: Math.max(0, total('stamina') + martial + staminaMastery + bonus('SP')),
+    MP: Math.max(
+      0,
+      total('mana') +
+        3 * magic +
+        trait('Mana Increase') +
+        isClass('Sorcerer') +
+        2 * manaMastery +
+        5 * boon('Archmage') +
+        2 * talent('Empowered Self') +
+        bonus('MP'),
+    ),
     Grit: 4 * Number(talent('Grit') > 0),
     Rest: Math.max(1, hp),
   };
   const current = (key: string) => Math.max(key === 'HP' ? -99 : 0, max[key] - (h.spent[key] ?? 0));
-  const defense = trait('Defense Decrease');
+  const dead = current('HP') <= deathThreshold || exhaustion >= 6;
+  const raging = Boolean(
+    isClass('Berserker') && h.featureStates?.rage && !h.conditions.includes('Unconscious') && !dead,
+  );
+  const defense =
+    trait('Defense Decrease') - trait('Defense Increase') - boon('Unbreakable') + (raging ? 5 : 0);
   const pd =
     8 +
     cm +
     scores.Agility +
     scores.Intelligence +
     gear.reduce((a, g) => a + g.pd, 0) +
+    (unarmored ? 2 * isClass('Monk') : 0) +
+    Number(gear.some((g) => g.kind === 'Melee' && g.detail.includes('Guard'))) +
     trait('PD Increase') -
     defense +
     bonus('PD');
@@ -227,6 +310,8 @@ export function stats(h: Hero, b: Book) {
     scores.Might +
     scores.Charisma +
     gear.reduce((a, g) => a + g.ad, 0) +
+    (unarmored ? 2 * isClass('Berserker') : 0) +
+    focus('Protective') +
     trait('AD Increase') -
     trait('AD Decrease') -
     defense +
@@ -240,25 +325,43 @@ export function stats(h: Hero, b: Book) {
     Number(level >= 16) +
     Number(level >= 20) +
     2 * trait('Skill Increase') +
-    (h.profession === 'Bard' ? 2 : 0) -
+    isClass('Bard') * (2 + 2 * expert) +
+    isClass('Rogue') * (3 + expert) +
+    2 * (talent('Expanded Repertoire') + talent('Thief’s Finesse')) -
     h.skillExchange +
     bonus('Skills');
   const tradeBudget =
-    total('trades') + extra + Number(paragon > 0) + h.skillExchange * 2 - h.tradeExchange + bonus('Trades');
+    total('trades') +
+    3 * selected.filter((t) => t?.name.endsWith(' Trades')).length +
+    extra +
+    Number(paragon > 0) +
+    h.skillExchange * 2 -
+    h.tradeExchange +
+    bonus('Trades');
   const spellLimit =
     total('spells') +
     magic +
     Number(!total('spells') && paths.includes('Spellcaster')) +
     trait('Spell') +
     4 * talent('Spell Scholar') +
-    (h.profession === 'Bard' ? 2 : 0) +
+    (isClass('Bard') + isClass('Wizard')) * (2 + expert) +
+    2 * (talent('Expanded Repertoire') + talent('Expanded Spell School')) +
+    talent('Twinned Spell') +
     bonus('Spells');
-  const maneuverLimit = total('maneuvers') + martial + trait('Maneuver') + bonus('Maneuvers');
+  const maneuverLimit =
+    total('maneuvers') +
+    martial +
+    isClass('Champion') +
+    talent('Disciplined Combatant') +
+    talent('Grandmaster-at-Arms') +
+    trait('Maneuver') +
+    bonus('Maneuvers');
   const ancestryBudget = (h.ancestry === 'Custom' ? 4 : 5) + Number(level >= 5) * 2 + bonus('Ancestry');
   const ancestrySpent = selected.reduce((a, t) => a + (t?.points ?? 0), 0);
   const scoreBudget =
     4 +
     total('attributes') +
+    boon('Epic Potential') +
     extra +
     trait('Attribute Increase') -
     selected.filter((t) => t?.name.endsWith('Attribute Decrease')).length +
@@ -270,7 +373,10 @@ export function stats(h: Hero, b: Book) {
   if (!row) checks.push('Choose a core class.');
   if (!h.ancestry) checks.push('Choose an ancestry.');
   if (level >= 3 && !h.subclass) checks.push('Choose a subclass.');
-  if (sum(h.scores) !== scoreBudget || Object.values(h.scores).some((n) => n < -2 || n > stage + 2))
+  if (
+    sum(h.scores) !== scoreBudget ||
+    Object.values(h.scores).some((n) => n < -2 || n > stage + 2 + boon('Epic Potential'))
+  )
     checks.push('Check your attribute points.');
   if (sum(h.saves) !== saveBudget || Object.values(h.saves).some((n) => n < 0 || n > 3))
     checks.push('Allocate your Save Points.');
@@ -279,7 +385,35 @@ export function stats(h: Hero, b: Book) {
   if (selected.reduce((a, t) => a + Math.min(0, t?.points ?? 0), 0) < -2)
     checks.push('Negative traits can grant at most 2 points.');
   const trainingSpent = (values: Numbers) =>
-    sum(values) + Object.values(values).filter((n) => n > stage).length;
+    sum(values) +
+    Object.entries(values).filter(
+      ([name, n]) =>
+        n > stage &&
+        !(isClass('Rogue') && b.skills.some((s) => s.name === name)) &&
+        !selected.some((t) => t?.name.endsWith(' Trades') && t.description.includes(name)),
+    ).length;
+  if (untrained) checks.push('You lack training with equipped armor or shield. Apply DisADV on Checks.');
+  if (!focusTraining && gear.some((g) => g.kind === 'Focus'))
+    checks.push('No Spell Focus training. Focus properties are inactive.');
+  if (
+    gear.filter((g) => g.kind.endsWith('armor')).length > 1 ||
+    gear.filter((g) => g.kind === 'Shield').length > 1
+  )
+    checks.push('Review equipped armor and shields.');
+  if (
+    gear.reduce(
+      (n, g) =>
+        n + (g.kind.endsWith('armor') || g.kind === 'Supply' ? 0 : g.detail.includes('Two-Handed') ? 2 : 1),
+      0,
+    ) >
+    2 + trait('Capable Limb')
+  )
+    checks.push('Check the number of hands needed for equipped items.');
+  if (
+    h.subclass &&
+    (level < 3 || (h.subclass !== 'Paragon' && !row?.subclasses.some((x) => x.name === h.subclass)))
+  )
+    checks.push('Review your subclass choice.');
   if ([...Object.values(h.skills), ...Object.values(h.trades)].some((n) => n > stage + 1))
     checks.push('Lower any mastery more than one rank above your tier.');
   if (
@@ -298,21 +432,66 @@ export function stats(h: Hero, b: Book) {
     checks.push('Complete progression choices.');
   if (talent('Healthy') && level < 6) checks.push('Healthy requires level 6.');
   if (talent('Spell Scholar') > 2) checks.push('Spell Scholar can be taken twice.');
-  if (
-    talents.some(
-      (t) =>
-        t &&
-        talent(t) > 1 &&
-        ![
-          'Multiclass',
-          'Origin Increase',
-          'Martial Expansion',
-          'Spellcasting Expansion',
-          'Spell Scholar',
-        ].includes(t),
+  for (const name of new Set(talents.filter(Boolean))) {
+    const rule = b.rules.find((r) => r.page >= 191 && r.page <= 200 && r.title === name);
+    const wording = rule?.paragraphs.join(' ') ?? '';
+    const minLevel = Number(wording.match(/^Requirements?: [^.]*?Level (\d+)/)?.[1] ?? 0);
+    if (minLevel > level && name !== 'Healthy') checks.push(name + ' requires level ' + minLevel + '.');
+    if (
+      name !== 'Spell Scholar' &&
+      !wording.includes('take this Talent multiple times') &&
+      talent(name) > (level >= 15 && wording.includes('take this Talent a second time') ? 2 : 1)
     )
-  )
-    checks.push('Check duplicate talents.');
+      checks.push('Check duplicate talent · ' + name);
+  }
+  const walkingSpeed = Math.max(0, 5 + speed + bonus('Speed') - exhaustion);
+  const jump =
+    Math.max(1, scores.Agility) +
+    4 * trait('Strong Jumper') +
+    2 * isClass('Monk') +
+    (1 + expert) * isClass('Berserker');
+  const breath = Math.max(1, scores.Might);
+  const movementTypes = {
+    ...(trait('Climb Speed') ? { Climb: walkingSpeed } : {}),
+    ...(boon('Sea Lord') || trait('Swim Speed') ? { Swim: walkingSpeed * (boon('Sea Lord') ? 2 : 1) } : {}),
+    ...(boon('Sky Lord') || trait('Fly Speed')
+      ? { Fly: walkingSpeed }
+      : trait('Limited Fly Speed')
+        ? { Fly: Math.ceil(walkingSpeed / 2) }
+        : {}),
+    ...(boon('Terra Lord') || trait('Full Burrow Speed')
+      ? { Burrow: walkingSpeed }
+      : trait('Limited Burrow Speed')
+        ? { Burrow: Math.ceil(walkingSpeed / 2) }
+        : {}),
+  };
+  const passive = Object.fromEntries(
+    b.skills.map(({ name }, i) => {
+      const attr = skillAttributes[i];
+      return [name, 10 + (attr === 'Prime' ? prime : scores[attr]) + 2 * (h.skills[name] ?? 0) - exhaustion];
+    }),
+  );
+  const immobile = h.conditions.some((c) => ['Immobilized', 'Restrained', 'Unconscious'].includes(c));
+  const disAdvantage = (kind: string, name = '', reaction = false) => {
+    if (kind === 'Save')
+      return (
+        Number((heavy || trait('Hard Shell')) && name === 'Agility') -
+        Number(raging && ['Might', 'Agility'].includes(name))
+      );
+    const key = ['Attack', 'Martial', 'Spell'].includes(kind) ? kind : name;
+    let penalty = untrained + (reaction ? 0 : (h.turnChecks?.[key] ?? 0));
+    if (kind === 'Attack') penalty += stacks('Hindered X') + Number(h.conditions.includes('Restrained'));
+    if (['Martial', 'Might', 'Agility'].includes(kind) && !immunity('Impaired X'))
+      penalty += stacks('Impaired X');
+    if (['Spell', 'Charisma', 'Intelligence'].includes(kind) && !immunity('Dazed X'))
+      penalty += stacks('Dazed X');
+    if (
+      talent('Thief’s Finesse') &&
+      ['Acrobatics', 'Cryptography', 'Disguise', 'Gaming', 'Lockpicking'].includes(name)
+    )
+      penalty--;
+    return penalty;
+  };
   return {
     max,
     current,
@@ -336,8 +515,30 @@ export function stats(h: Hero, b: Book) {
     spellLimit,
     maneuverLimit,
     checks,
-    heavy: gear.some((g) => g.kind === 'Heavy armor'),
-    speed: Math.max(0, 5 + speed + bonus('Speed') - exhaustion),
+    attributeLimit: stage + 2 + boon('Epic Potential'),
+    heavy,
+    spLimit,
+    mpLimit,
+    saveBonus,
+    immunity,
+    healingPenalty,
+    raging,
+    dead,
+    onDoor,
+    deathThreshold,
+    immobile,
+    bloodied: Math.floor(hp / 2),
+    wellBloodied: Math.floor(hp / 4),
+    disAdvantage,
+    spellCheck: prime + cm + focus('Channeling'),
+    spellAttack: prime + cm + focus('Vicious'),
+    spellDamage: focus('Powerful'),
+    moveCost: 1 + stacks('Slowed X'),
+    speed: walkingSpeed,
+    jump,
+    breath,
+    movementTypes,
+    passive,
     movement: Math.max(0, 2 + scores.Agility + 2 * trait('Quick') + bonus('Movement')),
   };
 }
@@ -345,14 +546,28 @@ export function longRest(h: Hero): Hero {
   const conditions = h.conditions.filter((c) => c !== 'Doomed X');
   const exhausted = conditions.indexOf('Exhausted X');
   if (exhausted >= 0) conditions.splice(exhausted, 1);
-  return { ...h, conditions, spent: { ...h.spent, AP: 0, SP: 0, MP: 0, Grit: 0, Rest: 0 } };
+  const featureStates = Object.fromEntries(
+    Object.entries(h.featureStates ?? {}).filter(
+      ([key]) => key !== 'rage' && !key.startsWith('power.sustain.'),
+    ),
+  );
+  const Rest = h.traits.includes('Reduced Metabolism') ? Math.min(3, h.spent.Rest ?? 0) : 0;
+  return {
+    ...h,
+    turnChecks: undefined,
+    conditions,
+    temporaryHP: 0,
+    featureStates,
+    spent: { ...h.spent, AP: 0, SP: 0, MP: 0, Grit: 0, Rest, shortRests: 0 },
+  };
 }
 export function endTurn(h: Hero, b: Book): Hero {
   const { max } = stats(h, b);
   return {
     ...h,
+    turnChecks: h.turnChecks ? {} : undefined,
     conditions: h.conditions.filter((c) => c !== 'Surprised'),
-    spent: { ...h.spent, SP: Math.max(0, Math.min(max.SP, h.spent.SP ?? 0) - Math.ceil(max.SP / 2)) },
+    spent: { ...h.spent, AP: 0, SP: Math.max(0, Math.min(max.SP, h.spent.SP ?? 0) - Math.ceil(max.SP / 2)) },
   };
 }
 

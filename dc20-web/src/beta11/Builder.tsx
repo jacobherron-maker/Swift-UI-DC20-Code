@@ -104,7 +104,12 @@ export function Builder({
   function slots(key: 'paths' | 'talents' | 'boons', length: number, choices: string[]) {
     return Array.from({ length }, (_, i) => {
       const value = h[key][i] ?? '';
-      const entry = items.find((x) => x.title === value && x.page >= 191 && x.page <= 204);
+      const entry = items.find(
+        (x) =>
+          (x.title === value || (key === 'paths' && x.title === value + ' Path')) &&
+          x.page >= 191 &&
+          x.page <= 204,
+      );
       return (
         <div key={key + i}>
           <Choice
@@ -242,7 +247,7 @@ export function Builder({
           {section === 'Attributes' && (
             <>
               <p>
-                Point buy · {sum(h.scores)} / {s.scoreBudget} total · maximum {s.stage + 2} per attribute
+                Point buy · {sum(h.scores)} / {s.scoreBudget} total · maximum {s.attributeLimit} per attribute
               </p>
               <div className="gridfields">
                 {attributes.map((a) => (
@@ -251,7 +256,7 @@ export function Builder({
                     label={a}
                     value={h.scores[a]}
                     min={-2}
-                    max={s.stage + 2}
+                    max={s.attributeLimit}
                     change={(v) => update({ scores: { ...h.scores, [a]: v } })}
                   />
                 ))}
@@ -313,9 +318,11 @@ export function Builder({
                 </button>
               )}
               {traits.map((t) => (
-                <label className="tick" key={t.name}>
+                <div className="tick" key={t.name}>
                   <input
                     type="checkbox"
+                    id={'trait-' + t.name.replaceAll(' ', '-')}
+                    aria-label={t.name}
                     checked={h.traits.includes(t.name)}
                     onChange={(e) =>
                       update({
@@ -324,14 +331,29 @@ export function Builder({
                     }
                   />
                   <span>
-                    <strong>
-                      {t.name} ({t.points})
-                    </strong>{' '}
-                    · p. {t.page}
-                    <br />
-                    {t.description}
+                    {h.traits.includes(t.name) && /multiple times/i.test(t.description) && (
+                      <Numeric
+                        label={'Times taken · ' + t.name}
+                        value={h.traits.filter((n) => n === t.name).length}
+                        min={1}
+                        max={20}
+                        change={(n) =>
+                          update({
+                            traits: [...h.traits.filter((v) => v !== t.name), ...Array<string>(n).fill(t.name)],
+                          })
+                        }
+                      />
+                    )}
+                    <label htmlFor={'trait-' + t.name.replaceAll(' ', '-')}>
+                      <strong>
+                        {t.name} ({t.points})
+                      </strong>{' '}
+                      · p. {t.page}
+                      <br />
+                      {t.description}
+                    </label>
                   </span>
-                </label>
+                </div>
               ))}
             </>
           )}
@@ -459,7 +481,8 @@ export function Builder({
             <>
               <p>
                 Add bonuses or penalties for features, traits, talents and equipment that the base calculations
-                don’t cover. Record your choices in Notes.
+                don’t cover. Check earlier adjustments for bonuses now applied automatically, including
+                unarmored defenses, class health, spells and ancestry traits. Record your choices in Notes.
               </p>
               <div className="gridfields">
                 {[

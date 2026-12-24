@@ -1,4 +1,5 @@
 import type { Character, CharacterInventoryItem, MasteryLevel } from '../types/models';
+import { reconcileVitals } from './vitals';
 import { defaultBuild } from '../utils/characterRules';
 import { attributes, ranks, stats, type Hero } from './rules';
 import { gearID, type Catalog } from './catalog';
@@ -48,7 +49,7 @@ export function toCharacter(h: Hero, catalog: Catalog): Character {
     attributes: scores,
     skillMasteries: trained(h.skills),
     tradeMasteries: trained(h.trades),
-    languages: Object.keys(h.tongues).filter((k) => h.tongues[k] > 0),
+    languages: ['Common', ...Object.keys(h.tongues).filter((k) => h.tongues[k] > 0 && k !== 'Common')],
     healthPoints: s.current('HP'),
     maxHealthPoints: s.max.HP,
     currentAP: s.current('AP'),
@@ -82,6 +83,9 @@ export function toCharacter(h: Hero, catalog: Catalog): Character {
       selectedTalents: h.talents,
       sheetTrackedEffects: h.effects,
       sheetCompanions: h.companions,
+      temporaryHP: h.temporaryHP ?? 0,
+      restPoints: s.current('Rest'),
+      shortRestsTaken: h.spent.shortRests ?? 0,
       currentStamina: s.current('SP'),
       currentMana: s.current('MP'),
       sheetConditionLevels: conditions,
@@ -110,6 +114,7 @@ export function fromCharacter(c: Character, catalog: Catalog): Hero {
   const next: Hero = {
     ...h,
     inventory,
+    temporaryHP: c.build?.temporaryHP ?? h.temporaryHP,
     gear,
     conditions,
     vault: c.vaultEntries,
@@ -118,13 +123,18 @@ export function fromCharacter(c: Character, catalog: Catalog): Hero {
     featureStates: c.build?.sheetFeatureStates,
     coins: { gold: c.gold, bronze: c.bronze, silver: c.silver, platinum: c.platinum },
   };
+  const before = stats(h, catalog.b);
   const { max } = stats(next, catalog.b);
   next.spent = {
     ...h.spent,
-    HP: max.HP - c.healthPoints,
-    AP: Math.max(0, max.AP - c.currentAP),
+    // A newly applied Doomed/Stunned changes both maximum and current.
+    // Use the old capacity for changes arriving from the combat tracker.
+    HP: Math.max(0, before.max.HP - c.healthPoints),
+    AP: Math.max(0, before.max.AP - c.currentAP),
     SP: Math.max(0, max.SP - c.stamina),
     MP: Math.max(0, max.MP - c.manaPoints),
   };
-  return next;
+  const result = reconcileVitals(h, next, catalog.b);
+  if (c.currentAP > before.max.AP) result.spent.AP = Math.max(0, stats(result, catalog.b).max.AP - c.currentAP);
+  return result;
 }

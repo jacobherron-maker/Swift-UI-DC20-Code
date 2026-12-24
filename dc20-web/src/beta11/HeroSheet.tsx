@@ -5,6 +5,8 @@ import { useCampaignStore } from '../store/campaignStore';
 import type { Character } from '../types/models';
 import { useBeta } from './context';
 import { fromCharacter, toCharacter } from './bridge';
+import { SheetPowerControls } from '../components/views/PowersView';
+import { sheetFeatures } from './entries';
 import { stats } from './rules';
 import Sheet from './Sheet';
 import { Article } from './Library';
@@ -37,11 +39,7 @@ export default function HeroSheet({
     ...campaignData.customEquipment,
     ...(character.inventoryItems ?? []).flatMap((i) => (i.itemSnapshot ? [i.itemSnapshot] : [])),
   ];
-  const features = beta.items.filter(
-    (e) =>
-      (e.category === 'Classes' && (e.group === h.profession || e.title === h.subclass)) ||
-      ([...h.talents, ...h.boons, ...h.traits].includes(e.title) && e.page >= 191),
-  );
+  const features = sheetFeatures(h, beta.b, beta.items);
   return (
     <div className="character-sheet mx-auto max-w-[1500px] space-y-5 p-4 sm:p-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -124,9 +122,15 @@ export default function HeroSheet({
             character={character}
             readOnly={readOnly}
             equipmentCatalog={catalog}
-            medicineModifier={h.scores.Intelligence}
+            medicineModifier={h.scores.Intelligence + 2 * (h.skills.Survival ?? 0) - s.exhaustion}
             onChange={change}
-            onRoll={(label, modifier) => report(label + ' · ' + (rollD20WithAdjustment(0).chosen + modifier))}
+            onRoll={(label, modifier) =>
+              report(
+                label +
+                  ' · ' +
+                  (rollD20WithAdjustment(-s.disAdvantage('Intelligence', 'Survival')).chosen + modifier),
+              )
+            }
           />
         </>
       )}
@@ -155,6 +159,14 @@ export default function HeroSheet({
                     {e.title} · {e.group}
                   </summary>
                   <Article item={e} />
+                  {!readOnly && (
+                    <SheetPowerControls
+                      character={character}
+                      name={e.title}
+                      kind={e.category === 'Spells' ? 'Spell' : 'Maneuver'}
+                      onChange={updateCharacter}
+                    />
+                  )}
                 </details>
               ))}
             {h.vault?.map((v) => (
@@ -174,7 +186,7 @@ export default function HeroSheet({
             {features.map((e, i) => (
               <details key={i}>
                 <summary>
-                  {e.title} · p. {e.page}
+                  {e.title} · {e.level && !e.subclass ? 'Level ' + e.level + ' · ' : ''}p. {e.page}
                 </summary>
                 <Article item={e} />
               </details>

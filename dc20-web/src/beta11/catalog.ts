@@ -21,6 +21,7 @@ function equipmentItem(g: Book['gear'][number]): EquipmentCatalogItem {
   const range = parts.find((p) => p.startsWith('Range'))?.slice(6) ?? '';
   return {
     id: gearID(g.name),
+    ...(g.name === 'Survival Kit' ? { charges: 5, usageLabel: 'Uses' as const } : {}),
     name: g.name,
     category: armor
       ? 'Armor'
@@ -55,10 +56,10 @@ function equipmentItem(g: Book['gear'][number]): EquipmentCatalogItem {
               .split('/')
               .map((t) => ({ B: 'Bludgeoning', S: 'Slashing', P: 'Piercing' })[t] ?? t),
             range,
-            styles: [parts[0]],
+            styles: parts[0].split('/'),
             isNativeRanged: g.kind === 'Ranged',
-            canBeThrown: /Thrown/.test(g.detail),
-            heavyHitDamageBonus: 0,
+            canBeThrown: /Thrown|Toss/.test(g.detail),
+            heavyHitDamageBonus: Number(/Impact/.test(g.detail)),
           }
         : undefined,
   };
@@ -68,7 +69,7 @@ function power(p: Book['spells'][number]) {
   const split = p.paragraphs.findIndex((line) => /^(Magical|Martial) Enhancements$/.test(line));
   const description = p.paragraphs
     .slice(0, split < 0 ? undefined : split)
-    .filter((line) => !line.startsWith('Source:'))
+    .filter((line) => !/^(?:Source|Spell List):/.test(line))
     .join('\n\n');
   const enhancements = split < 0 ? '' : p.paragraphs.slice(split + 1).join('\n');
   const matches = description.match(
@@ -80,9 +81,9 @@ function power(p: Book['spells'][number]) {
     page: p.page,
     description,
     enhancements,
-    cost: p.header.cost ?? '',
+    cost: p.header.cost ?? (p.name === 'Heroic Tumble' ? '1 AP or 1 SP' : ''),
     range: p.header.range ?? description.match(/Range: (.+)/)?.[1] ?? '',
-    reaction: /\bReaction\b/i.test(p.header.cost ?? '') || /as a Reaction/i.test(description),
+    reaction: /\bReaction\b/i.test(p.header.cost ?? '') || /as a Reaction|\bReaction:/i.test(description),
     resolution: resolutions[0] ?? ('None' as PowerResolution),
     alternateResolutions: resolutions.slice(1),
   };
@@ -106,21 +107,17 @@ function ruleKind(b: Book, e: Entry): RuleReferenceEntry['kind'] {
 
 export function catalog(b: Book) {
   const items = entries(b);
-  // Each printed subclass starts with its level 3 feature. Group the
-  // contiguous features into a document as well as indexing the individual rules.
-  const subclasses = b.classes.flatMap((c) => {
-    const features = b.rules.filter(
-      (r) => r.group === c.name && r.chapter === 'Classes' && r.page >= c.subclasses[0].page,
-    );
-    const starts = features.flatMap((r, i) => (r.title.includes('(Level 3)') ? [i] : []));
-    return c.subclasses.map((sub, i) => ({
+  const subclasses = b.classes.flatMap((c) =>
+    c.subclasses.map((sub) => ({
       title: sub.name,
       page: sub.page,
       category: 'Classes',
       group: c.name,
-      paragraphs: features.slice(starts[i], starts[i + 1]).flatMap((r) => [r.title, ...r.paragraphs]),
-    }));
-  });
+      paragraphs: b.rules
+        .filter((r) => r.group === c.name && r.subclass === sub.name)
+        .flatMap((r) => [r.title, ...r.paragraphs]),
+    })),
+  );
   items.push(
     ...subclasses,
     ...b.traits.map((t) => ({
@@ -186,20 +183,36 @@ export function catalog(b: Book) {
       (name) => ({ name, pageRange: docs.filter((x) => x.section === name).length + ' entries' }),
     ),
   };
+  const describe = (name: string, page: number) =>
+    b.rules.find((r) => r.title === name && r.page === page)?.paragraphs.join('\n\n') ?? '';
+  const speakers = b.rules
+    .filter((r) => r.page <= 20 && r.title.endsWith(' Languages'))
+    .flatMap((r) => r.paragraphs);
+  function languageDescription(name: string) {
+    const printed = name === 'Dwarven' ? 'Dwarvish' : name === 'Fiend' ? 'Fiendish' : name;
+    const i = speakers.findIndex((t) => t.startsWith(printed + ' Typical Speakers:'));
+    if (i < 0) return '';
+    return [
+      speakers[i].slice(printed.length + 1),
+      speakers[i + 1]?.includes('Typical Speakers:') ? '' : speakers[i + 1],
+    ]
+      .filter(Boolean)
+      .join('\n\n');
+  }
   const character: CharacterReferenceData = {
     source,
     classes: [],
     ancestries: b.ancestries.map((x) => x.name),
     ancestryTraits: [],
     generalAncestryTraits: [],
-    skills: b.skills.map(({ name }, i) => ({
+    skills: b.skills.map(({ name, page }, i) => ({
       name,
       attribute: skillAttributes[i],
       group: 'Skills',
-      description: '',
+      description: describe(name, page),
     })),
-    trades: b.trades.map(({ name }) => ({ name, group: 'Trades', description: '' })),
-    languages: languages.map((name) => ({ name, group: 'Languages', description: '' })),
+    trades: b.trades.map(({ name, page }) => ({ name, group: 'Trades', description: describe(name, page) })),
+    languages: languages.map((name) => ({ name, group: 'Languages', description: languageDescription(name) })),
     skillGroups: [],
     tradeGroups: [],
     languageGroups: [{ name: 'Languages', options: languages }],

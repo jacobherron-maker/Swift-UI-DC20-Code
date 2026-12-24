@@ -265,7 +265,7 @@
     gap: 4px 14px;
   }
   .metrics {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 110px), 1fr));
     gap: 6px;
   }
   .metrics div,

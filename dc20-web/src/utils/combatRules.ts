@@ -23,6 +23,7 @@ export interface DamageResolutionPreview {
   originalAmount: number;
   finalAmount: number;
   hpAfter: number;
+  tempAfter?: number;
   steps: string[];
 }
 
@@ -172,7 +173,7 @@ export function advanceCombatTurn(combat: SavedCombat, beta11 = false): SavedCom
       const activeConditions=entry.activeConditions?.filter(c=>c.name!=='Surprised');
       const max=entry.maxStamina??0;
       return {...entry, activeConditions, conditions:activeConditions?.map(conditionLabel)??entry.conditions,
-        maxAP:surprised?entry.maxAP+2:entry.maxAP,
+        maxAP:surprised?entry.maxAP+2:entry.maxAP, ap:surprised?entry.maxAP+2:entry.maxAP,
         stamina: Math.min(max,(entry.stamina??max)+Math.ceil(max/2))};
     });
   }
@@ -190,7 +191,7 @@ export function advanceCombatTurn(combat: SavedCombat, beta11 = false): SavedCom
     combatants = combatants.map((entry) => ({
       ...tickConditions(tickConditions(entry, 'End of Round'), 'Start of Round'),
       hasActed: false,
-      ap: entry.maxAP,
+      ap: beta11 && (entry.sourceCharacterID || entry.sourcePartyMemberID) ? entry.ap : entry.maxAP,
       currentReactionPoints: entry.reactionPoints,
       turnState: isResolved(entry) ? entry.turnState : 'Ready',
     }));
@@ -256,7 +257,11 @@ function numericModifier(text: string | undefined, type: string): number | null 
 export function resolveDamage(combatant: Combatant, input: DamageResolutionInput): DamageResolutionPreview {
   const originalAmount = Math.max(0, Math.round(Number(input.amount) || 0));
   if (input.mode === 'Healing') {
-    const finalAmount = Math.min(originalAmount, Math.max(0, combatant.maxHP - combatant.hp));
+    const reduction = input.beta11 ? combatant.healingPenalty??0 : 0;
+    const finalAmount = Math.min(Math.max(0,originalAmount-reduction), Math.max(0, combatant.maxHP - combatant.hp));
+    if (input.beta11) return {originalAmount,finalAmount,hpAfter:combatant.hp+finalAmount,steps:[
+      ...(reduction?['Healing reduced by '+reduction+'.']:[]),
+      ...(finalAmount<originalAmount-reduction?['Capped at maximum HP.']:[])]};
     return { originalAmount, finalAmount, hpAfter: Math.min(combatant.maxHP, combatant.hp + originalAmount), steps: finalAmount < originalAmount ? [`Capped at maximum HP (${combatant.maxHP}).`] : [] };
   }
   let amount = originalAmount;
@@ -273,7 +278,9 @@ export function resolveDamage(combatant: Combatant, input: DamageResolutionInput
     else if (resistant && vulnerable) steps.push('Resistance and vulnerability cancel.');
     else if (resistant) { amount=amount<=1?0:Math.ceil(amount/2); steps.push('Resistance halves damage, reducing it by at least 1.'); }
     else if (vulnerable) { amount*=2; steps.push('Vulnerability doubles damage.'); }
-    return {originalAmount,finalAmount:amount,hpAfter:combatant.hp-amount,steps};
+    const absorbed=Math.min(amount,combatant.temporaryHP??0);
+    if(absorbed) steps.push('Temp HP absorbed '+absorbed+' damage.');
+    return {originalAmount,finalAmount:amount,hpAfter:combatant.hp-amount+absorbed,tempAfter:(combatant.temporaryHP??0)-absorbed,steps};
   }
   if (hasType(combatant.immunities, input.damageType)) {
     return { originalAmount, finalAmount: 0, hpAfter: combatant.hp, steps: [`${input.damageType} Immunity prevents all damage.`] };
@@ -316,9 +323,9 @@ export function combatTacticalMetrics(combat: SavedCombat): CombatTacticalMetric
     const entries = combat.combatants.filter((entry) => entry.team === team);
     return {
       team,
-      active: entries.filter((entry) => entry.hp > 0 && !isResolved(entry)).length,
+      active: entries.filter((entry) => entry.hp > (entry.deathThreshold??0) && !isResolved(entry)).length,
       bloodied: entries.filter(({ hp, maxHP }) => hp > 0 && hp <= maxHP / 2).length,
-      defeated: entries.filter(({ hp, turnState }) => hp <= 0 || turnState === 'Defeated').length,
+      defeated: entries.filter(({ hp, turnState, deathThreshold }) => hp <= (deathThreshold??0) || turnState === 'Defeated').length,
       currentHP: entries.reduce((sum, entry) => sum + Math.max(0, entry.hp), 0),
       maxHP: entries.reduce((sum, entry) => sum + Math.max(0, entry.maxHP), 0),
       remainingAP: entries.reduce((sum, entry) => sum + Math.max(0, entry.ap), 0),

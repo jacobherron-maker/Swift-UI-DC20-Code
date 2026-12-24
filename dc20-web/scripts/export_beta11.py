@@ -178,13 +178,35 @@ powers = {(x["page"], x["name"]): x for x in spells + moves}
 refs = []
 
 
-def lines(n):
+def lines(n, merge_tables=False):
+    row = None
     for block in d[n - 1].get_text("dict", flags=0)["blocks"]:
         for line in block["lines"]:
             x, y, *_ = line["bbox"]
             text = " ".join("".join(s["text"] for s in line["spans"]).split())
             if y < 754 and text:
-                yield x, y, round(line["spans"][0]["size"]), text
+                span = line["spans"][0]
+                # Table cells are emitted in column order within each row.
+                # The line spacing also occurs between adjacent rows, so use
+                # the return to the leftmost column to delimit records.
+                if (merge_tables and span["size"] in (8.5, 10.5)
+                        and span["font"].startswith("FreightSans")):
+                    if row and (span["size"] != row[2] or
+                                (x < row[4] - 3 and x <= row[0] + 3)):
+                        yield (*row[:2], 0, row[3])
+                        row = None
+                    if row:
+                        row[3] += (" · " if x > row[4] + 6 else " ") + text
+                        row[4] = x
+                    else:
+                        row = [x, y, span["size"], text, x]
+                    continue
+                if row:
+                    yield (*row[:2], 0, row[3])
+                    row = None
+                yield x, y, round(span["size"]), text
+    if row:
+        yield (*row[:2], 0, row[3])
 
 
 def record(title, n):
@@ -197,7 +219,7 @@ for n in range(11, 288):
     chapter = chapters[max(i for i in chapters if i <= n)]
     table = False
     prev = None
-    for x, y, size, t in lines(n):
+    for x, y, size, t in lines(n, merge_tables=True):
         if n in pages and t.endswith("Class Table"):
             table = True
         if n in pages and t.startswith("DC Tip: You add"):
@@ -228,8 +250,15 @@ for n in range(11, 288):
             if (
                 paras
                 and prev
-                and abs(y - prev[1]) < 14
-                and y > prev[1] + 6
+                and size and prev[2]
+                and (
+                    6 < y - prev[1] < 14
+                    # Justified text can become one PDF line per word.
+                    or (size >= 9 and abs(y - prev[1]) < 2 and x > prev[0]
+                        and (x < 310) == (prev[0] < 310))
+                    # Keep continuations across a column or page break.
+                    or (y < 100 and prev[1] > 660 and t[0].islower())
+                )
                 and not t.startswith(
                     (
                         "•",
@@ -248,6 +277,8 @@ for n in range(11, 288):
 
 traits = []
 ancestry = ""
+level = 1
+subclass = None
 for r in refs:
     title = r["title"]
     key = (r["page"], title)
@@ -281,7 +312,26 @@ for r in refs:
             r["title"] = ancestry + " • " + title
     if 222 <= r["page"] <= 284:
         owner = next(c for c in reversed(classes) if c["page"] <= r["page"])
+        if r["page"] == owner["page"]:
+            level, subclass = 1, None
+        if title in [sub["name"] for sub in owner["subclasses"]]:
+            level, subclass = 3, title
+        match = re.search(r"(?:^|\()Level (\d+)", title)
+        if match:
+            level = int(match[1])
         r["group"] = owner["name"]
+        r["level"] = level
+        if subclass:
+            r["subclass"] = subclass
+    if r["page"] == 201 and ("Paragon" in title or title == "Jack of one Trade (Flavor Feature)"):
+        r["subclass"] = "Paragon"
+        r["level"] = {"Expert Paragon": 7, "Master Paragon": 10}.get(title, 3)
+    if title == "Healing Potions" and r["page"] == 172:
+        assert all(f"{i} · {2*i} HP · {price}" in r["paragraphs"] for i, price in enumerate([10, 25, 40, 60, 100], 1)), r
+        r["paragraphs"] = r["paragraphs"][:3] + [
+            f"Tier {i} · {2*i} HP · Price {price}"
+            for i, price in enumerate([10, 25, 40, 60, 100], 1)
+        ]
     if 192 <= r["page"] <= 200:
         r["group"] = "Class talents"
     if title == "Player Character Progression Table":
@@ -400,12 +450,40 @@ for name in ["Healing Potions", "Survival Kit", "Net"]:
         "Supply",
         172,
         next(
-            r["paragraphs"][0] for r in refs if r["title"] == name and r["page"] == 172
+            "\n\n".join(r["paragraphs"]) for r in refs if r["title"] == name and r["page"] == 172
         ),
     )
 assert all(g["name"] for g in gear)
 assert sum(g["kind"] == "Focus" for g in gear) == 16
 index["gear"] = gear
+# Compare each indexed paragraph with the source text independently of the
+# layout parser. Ignore whitespace and separators added between table cells.
+# These three tables have explicit, human-readable row labels above.
+def compact(text):
+    return re.sub(r"[\s·]+", "", text)
+
+
+source_pages = [""] + [
+    compact(page.get_text("text", clip=fitz.Rect(0, 0, page.rect.width, 754)))
+    for page in d
+]
+for item in [*index["rules"], *spells, *moves, *traits]:
+    page = item["page"]
+    title = item.get("title", item.get("name"))
+    if (page, title) in {
+        (172, "Healing Potions"),
+        (189, "Player Character Progression Table"),
+        (202, "Prestige Table"),
+    }:
+        continue
+    source_text = "".join(source_pages[page : page + 4])
+    for paragraph in item.get("paragraphs", [item.get("description")]):
+        assert paragraph and compact(paragraph) in source_text, (page, title, paragraph[:60])
+
+for spell in spells:
+    header = spell["header"]
+    assert spell["paragraphs"][0].endswith(header["duration"] or header["range"]), spell["name"]
+
 out = root / "public/data/0.11/Core.json"
 out.parent.mkdir(parents=True, exist_ok=True)
 out.write_text(json.dumps(index, ensure_ascii=False, indent=2) + "\n")

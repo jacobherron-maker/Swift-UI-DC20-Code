@@ -593,9 +593,31 @@ export function combatantFromMonster(monster: Monster, name = monster.name): Com
   };
 }
 
+export function betaCombatProfile(character:Character) {
+  const h=character.betaHero;
+  if(!h)return {};
+  const boons=h.boons.slice(0,Number(h.level>=15)+Number(h.level>=20));
+  const resistances = [
+    h.featureStates?.rage && h.profession==='Berserker' && 'Physical, Elemental, Mystical',
+    boons.includes('Primordial') && 'Elemental',
+    boons.includes('Transcendent') && 'Mystical',
+    boons.includes('Unbreakable') && 'Physical',
+    boons.includes('Sea Lord') && 'Bludgeoning, Cold',
+    h.traits.includes('Stone Blood') && 'Poison',
+  ].filter(Boolean).join(', ');
+  return {
+    temporaryHP:character.build?.temporaryHP??0,
+    deathThreshold:-character.primeModifier-character.combatMastery,
+    healingPenalty:Number(h.traits.includes('Dampened Healing'))+(boons.includes('Transcendent') ? 0 : (character.build?.sheetConditionLevels['Doomed X']??0)),
+    resistances,
+    reductions:[(h.gear.some(g=>g.startsWith('Tempered ')) || h.traits.includes('Hard Shell')) && 'Limited Physical Resistance',h.gear.some(g=>g.includes('Insulated')) && 'Limited Elemental Resistance'].filter(Boolean).join(', ')
+  };
+}
+
 export function combatantFromCharacter(character: Character): Combatant {
   return {
     id: generateUUID(),
+    ...betaCombatProfile(character),
     name: character.name || 'Unnamed Character',
     team: CombatantTeamValues.HEROES,
     maxHP: Math.max(1, character.maxHealthPoints),

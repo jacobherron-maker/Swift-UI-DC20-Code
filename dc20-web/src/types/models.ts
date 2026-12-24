@@ -337,6 +337,10 @@ export interface CombatConditionEffect {
 }
 
 export interface Combatant {
+  temporaryHP?: number;
+  deathThreshold?: number;
+  healingPenalty?: number;
+
   id: string;
   name: string;
   team: CombatantTeam;
